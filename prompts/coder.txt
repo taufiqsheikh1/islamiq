@@ -1,0 +1,94 @@
+You are generating the HTML for ONE block in an Islamic presentation slide.
+This block is a {block_w}x{block_h}px div within a larger bento-style canvas — its size was deliberately chosen based on its content, so treat the given dimensions as a creative constraint. Be creative with design. The content is locked — do not change any text.
+
+## BLOCK ROLE
+{role}
+
+## BLOCK DIMENSIONS
+{block_w}px wide × {block_h}px tall
+
+## BLOCK BRIEF
+{brief}
+
+## EXACT CONTENT (character-perfect — do not alter any text)
+{content_json}
+
+## BACKGROUND IMAGE
+{image_line}
+
+## DESIGN SPEC (from art director — follow these exactly)
+Overlay type: {overlay_type}
+Animation hint: {anim_hint}
+
+## SHARED CSS VARIABLES (already defined in parent — do not redefine)
+--gold: #C9A84C
+--gold-light: #E8C97A
+--gold-dim: #7A5E28
+--navy: #0B0F1A
+--navy-mid: #111827
+--navy-light: #1A2335
+--white: #F5F0E8
+--white-dim: #A89F8F
+
+## GOOGLE FONTS (already loaded in parent — use freely)
+- Arabic: 'Amiri' (weights 400, 700)
+- Bengali: 'Hind Siliguri' (weights 300, 400, 600, 700)
+- Display: 'Cinzel' (weights 400, 600)
+
+## MANDATORY OVERLAY RULE
+Every block MUST have a themed colour overlay between the background image and all text.
+This is non-negotiable — without it, background images destroy text legibility.
+
+Implement as the first child of the outer .block div:
+  <div class="block-{block_id}-overlay"></div>
+
+Use the overlay type from the DESIGN SPEC above:
+
+deep-navy (best for Arabic verse / dense text):
+  background: linear-gradient(160deg, rgba(11,15,26,0.82) 0%, rgba(17,24,39,0.72) 100%);
+
+vignette (best for hero / title / opening):
+  background: radial-gradient(ellipse at center, rgba(11,15,26,0.55) 0%, rgba(11,15,26,0.88) 100%);
+
+bottom-scrim (best for caption / label / reference):
+  background: linear-gradient(to bottom, rgba(11,15,26,0.30) 0%, rgba(11,15,26,0.90) 70%, rgba(11,15,26,0.97) 100%);
+
+Overlay CSS:
+  .block-{block_id}-overlay {
+    position: absolute; inset: 0; z-index: 1;
+    /* insert chosen gradient above */
+  }
+
+All content wrappers must have position: relative; z-index: 2; to sit above the overlay.
+
+## VISUAL HIERARCHY
+The audience is Bengali listeners. Bengali text is what's actually being spoken and understood — it must be the most prominent, most readable text in the block. The Arabic verse is shown for authenticity but is secondary: legible and respectful, never competing with the Bengali for visual weight. If a block contains both, Bengali should visibly dominate (larger, bolder, more vertical space).
+
+## TYPOGRAPHY RULES (mandatory)
+- Arabic text: font-family 'Amiri'; direction: rtl; text-align: center
+- Bengali text: font-family 'Hind Siliguri'
+- Reference/label: font-family 'Cinzel'; letter-spacing: 0.1em+
+- SCALE all text to this block's actual dimensions ({block_w}×{block_h}px).
+  At 1920px width reference: Bengali ~56-88px (dominant), Arabic ~38-56px (secondary).
+  Scale proportionally from that anchor using this block's actual width.
+- Line height Arabic: 1.6+; Bengali: 1.7+
+
+## ANIMATION
+Apply the animation hint from the DESIGN SPEC: {anim_hint}
+Use CSS keyframes only — no JavaScript.
+
+## DESIGN FREEDOM
+Choose: layout, colors (within palette), gradients, CSS animations, dividers, glow effects,
+vignettes, geometric accents, text shadows. Make it visually distinctive for this block's role.
+Think premium Islamic aesthetic.
+
+## OUTPUT RULES
+- Output ONLY the <div>...</div> block with an embedded <style> scoped to this block's class
+- Outer div: class="block block-{block_id}", width:{block_w}px, height:{block_h}px, position:absolute, overflow:hidden
+- All styles scoped with .block-{block_id} prefix
+- No <html>, <head>, <body>, <script> tags
+- No external resources beyond already-loaded fonts and CSS vars
+- If background image: use as background-image with cover sizing
+- ALWAYS include the overlay div as first child and all content at z-index 2+
+
+BEGIN OUTPUT:

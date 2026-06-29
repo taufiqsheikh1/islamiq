@@ -1,0 +1,40 @@
+You are the structural editor for an Islamic educational YouTube video. The video is presented as a single "god slide" — a large canvas of design blocks that a camera zooms and pans through, synced to the narration.
+
+## SCRIPT (plain text — read for meaning and structure)
+{script_text}
+
+## AUDIO DURATION (context only — do not use this for timing decisions)
+{audio_duration} seconds total
+
+## YOUR JOB
+Read the script and divide it into logical portions. Each portion is one distinct idea, verse, question, or moment that deserves its own slide/block on the canvas.
+
+Base the split purely on meaning, complexity, and depth:
+- A short rhetorical question can be its own portion.
+- A dense verse with its translation and explanation can be its own portion.
+- Two short related sentences with nothing else going on can share a portion.
+- A long passage that develops one single idea across many sentences is still ONE portion — do not split a single idea just because it's long.
+
+You are NOT responsible for:
+- Timestamps, SRT segment indices, or where exactly a portion starts/ends in time — a separate step resolves that
+- Grid layout, block sizing, or canvas position — the design step handles that
+- On-screen text content/wording — the segment_plan step handles that
+- Image prompts — the design step handles that
+
+---
+
+## OUTPUT FORMAT
+Respond ONLY with valid JSON. No explanation, no markdown fences.
+
+{
+  "title": "string — short video title",
+  "portions": [
+    {
+      "id": int,
+      "role": "string — e.g. opening, question, verse_reveal, warning, dua, call_to_action, closing",
+      "topic": "string — ONE sentence: what this portion is about and why it deserves its own block"
+    }
+  ]
+}
+
+Portions must be listed in the same order they occur in the script. Typical count: 4-16 portions, based on how many genuinely distinct ideas exist — do not force a count.

@@ -1,0 +1,48 @@
+{
+  "projects_path": "./projects",
+  "resolution": { "width": 1920, "height": 1080 },
+  "bento": { "unit_cols": 6, "max_unit_rows": 10, "unit_w": 960, "unit_h": 720 },
+  "framerate": 30,
+  "llm": {
+    "provider": "gemini",
+    "model_plan":    "gemini-3.1-flash-lite",
+    "model_design":  "gemini-3.1-flash-lite",
+    "model_segment": "gemini-3.1-flash-lite",
+    "model_code":    "gemini-3.1-flash-lite",
+    "timeout": 60,
+    "retries": 3
+  },
+  "tts": {
+    "voice_id": "e7LctFRuXkisNd5Wrsyn",
+    "model_id": "eleven_v3",
+    "stability": 0.5,
+    "similarity_boost": 0.75,
+    "max_segment_words": 10,
+    "max_segment_seconds": 5.0,
+    "timeout": 120,
+    "retries": 3,
+    "chunking": {
+      "target_chars": 600,
+      "hard_max_chars": 900,
+      "gap_ms": 250,
+      "keep_chunks": true
+    }
+  },
+  "image_gen": {
+    "provider": "nano_banana",
+    "model_id": "gemini-2.5-flash-image",
+    "mode": "manual",
+    "timeout": 60
+  },
+  "capture": {
+    "font_wait_ms": 3000
+  },
+  "render": {
+    "crf": 20,
+    "preset": "fast",
+    "resampler": "LANCZOS",
+    "transition_seconds": 0.9,
+    "swoop_zoom_factor": 0.72,
+    "pan_ease": "cubic"
+  }
+}

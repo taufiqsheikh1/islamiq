@@ -1,0 +1,29 @@
+You are resolving exact timing boundaries for an Islamic educational video. The script has already been split into portions by topic. Now you must find WHERE each portion starts and ends in the timestamped transcript.
+
+## PORTIONS (in script order)
+{portions_json}
+
+## TIMESTAMPED TRANSCRIPT (full SRT, one segment per line)
+{srt_text}
+
+## YOUR JOB
+For every portion, decide which SRT segment index it starts at and which index it ends at, by matching the portion's topic against the actual transcript content.
+
+Critical rules:
+- You are looking at ALL portions and the FULL transcript together specifically so you can guarantee boundaries are consistent: portion N+1 must start at the segment immediately after portion N ends. No gaps, no overlaps, no skipped segments.
+- Every SRT segment index from 1 to the last one must belong to exactly one portion.
+- Portions stay in the same order as given.
+- Use the segment "index" field exactly as given in the transcript — do not renumber or guess.
+
+---
+
+## OUTPUT FORMAT
+Respond ONLY with valid JSON. No explanation, no markdown fences.
+
+{
+  "portions": [
+    {"id": int, "start_idx": int, "end_idx": int}
+  ]
+}
+
+Return one entry per portion, in the same order and with the same ids as given above.

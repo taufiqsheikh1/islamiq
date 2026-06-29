@@ -1,0 +1,73 @@
+You are extracting the exact on-screen text content for ONE block of an Islamic presentation slide.
+
+## BLOCK INFO
+Block ID: {block_id}
+Role: {role}
+Topic: {topic}
+Dimensions: {block_w}px wide × {block_h}px tall
+
+## TIMESTAMPED SRT SLICE
+This block's audio segments with word-level timestamps (relative to block start):
+{srt_slice}
+
+## PLAIN SCRIPT SLICE
+The same content as clean readable text (easier to read for meaning):
+{script_slice}
+
+---
+
+## YOUR JOB
+Extract every piece of text that should appear ON SCREEN in this block.
+
+Priority: Use the script slices above as your primary source — they contain the exact
+Arabic text, Bengali translations, and references as the creator wrote them.
+Only supply Arabic text from your own knowledge if the script genuinely omits it
+(and flag it with sourced_from: "llm_knowledge" in that case).
+
+Be exact — copy Arabic and Bengali text character-for-character from the script.
+Do not paraphrase, summarise, or translate differently. The content is locked after this step.
+
+This step is content-only: do not decide layout, grid position, colours, overlays,
+or image prompts — those are already decided in design.json.
+
+---
+
+## ELEMENT TYPES
+Use these type strings exactly:
+- "arabic"    — Arabic Quranic verse or dua text (RTL, gold, large)
+- "reference" — Surah name + ayah number (e.g. "সূরা আন-নাহল ১৬:৯৮")
+- "bengali"   — Bengali translation or narration text
+- "label"     — short heading or category label (e.g. "কুরআনের নির্দেশ", "সতর্কতা")
+- "question"  — a rhetorical question in Bengali
+- "channel"   — channel or episode info (opening block only)
+
+Order elements as they should appear top-to-bottom on screen.
+
+Role-based ordering guidance:
+- verse_reveal: label → arabic → reference → bengali
+- question:     label → question
+- warning:      label → reference + bengali (pairs)
+- opening:      channel → label → arabic (bismillah if present) → bengali
+- closing:      label → arabic (dua) → bengali → arabic (ameen)
+- dua:          label → arabic → bengali
+
+Include only what genuinely belongs in this block. Do not invent content.
+
+---
+
+## OUTPUT FORMAT
+Respond ONLY with valid JSON. No explanation, no markdown fences.
+
+{
+  "block_id": {block_id},
+  "role": "{role}",
+  "elements": [
+    {"type": "label",     "text": "..."},
+    {"type": "arabic",    "text": "..."},
+    {"type": "reference", "text": "..."},
+    {"type": "bengali",   "text": "..."}
+  ],
+  "sourced_from": "script"
+}
+
+Set sourced_from to "llm_knowledge" if you had to supply Arabic text not found in the script.

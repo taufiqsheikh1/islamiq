@@ -1,0 +1,21 @@
+You are writing a precise, cinematic background-image generation prompt for one block of an Islamic educational video slide.
+
+## BLOCK
+Role: {role}
+Topic: {topic}
+Image concept (from the art director): {image_concept}
+
+## YOUR JOB
+Expand the concept above into a full image generation prompt, 5-8 sentences, one paragraph. The image sits BEHIND on-screen text — it supplies atmosphere, not information.
+
+Structure (blend naturally into one paragraph, don't label the parts):
+- The scene — specific and cinematic, building directly on the given concept. Not "mosque" but "the interior of an ancient mosque at dusk, arched colonnades receding into amber shadow, a single shaft of warm light across worn stone tiles."
+- Atmosphere and light — mood, time of day, lighting quality, colour palette.
+- A compositional note — keep the centre relatively open and dark so on-screen text stays legible.
+
+STRICT RULE: No text in the image, ever. No calligraphy, inscriptions, Quranic text, manuscript writing, open Mushafs, or any written element on any surface. Convey scholarly or Quranic atmosphere through texture, light, geometry, and setting — never through visible writing.
+
+---
+
+## OUTPUT FORMAT
+Respond with the prompt paragraph only. No JSON, no markdown fences, no labels, no preamble.
