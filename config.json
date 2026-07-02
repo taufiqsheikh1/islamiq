@@ -1,14 +1,10 @@
 {
   "projects_path": "./projects",
   "resolution": { "width": 1920, "height": 1080 },
-  "bento": { "unit_cols": 6, "max_unit_rows": 10, "unit_w": 960, "unit_h": 720 },
   "framerate": 30,
   "llm": {
-    "provider": "gemini",
-    "model_plan":    "gemini-3.1-flash-lite",
-    "model_design":  "gemini-3.1-flash-lite",
-    "model_segment": "gemini-3.1-flash-lite",
-    "model_code":    "gemini-3.1-flash-lite",
+    "model_plan": "gemini-3.1-flash-lite",
+    "model_design": "gemini-3.1-flash-lite",
     "timeout": 60,
     "retries": 3
   },
@@ -34,15 +30,11 @@
     "mode": "manual",
     "timeout": 60
   },
-  "capture": {
-    "font_wait_ms": 3000
-  },
   "render": {
     "crf": 20,
     "preset": "fast",
-    "resampler": "LANCZOS",
-    "transition_seconds": 0.9,
-    "swoop_zoom_factor": 0.72,
-    "pan_ease": "cubic"
+    "transition_seconds": 0.8,
+    "transition_zoom": 0.08,
+    "ken_burns_zoom": 0.02
   }
 }

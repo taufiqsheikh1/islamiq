@@ -1,4 +1,10 @@
-"""pipeline/renderer.py — godslide.png + godslide_meta.json + audio → output.mp4"""
+"""pipeline/renderer.py — slides/ + slides.json + audio.mp3 → output.mp4
+
+Each slide image shows for its dwell window, then a swoop transition (crossfade
+with a brief zoom-out pulse at the midpoint) carries the viewer to the next slide.
+Frames are rendered via Pillow and piped into FFmpeg for encoding.
+"""
+
 import json
 import math
 import subprocess
@@ -9,104 +15,10 @@ from core import config
 
 
 def _cubic_ease(t: float) -> float:
-    return 3 * t**2 - 2 * t**3
-
-
-def _lerp(a: float, b: float, t: float) -> float:
-    return a + (b - a) * t
-
-
-def _auto_fit(total_w: float, total_h: float, out_aspect: float) -> tuple[float, float]:
-    """Largest crop box matching out_aspect that fits entirely within the canvas."""
-    cw, ch = total_w, total_w / out_aspect
-    if ch > total_h:
-        ch = total_h
-        cw = ch * out_aspect
-    return cw, ch
-
-
-def _zoom_crop(ref_w: float, zoom: float, total_w: float, total_h: float,
-               out_aspect: float) -> tuple[float, float]:
-    """
-    Crop box for a given zoom relative to ref_w (zoom=1.0 → ref_w fills the
-    output frame width). Always maintains out_aspect, clamped to canvas bounds.
-    """
-    cw = ref_w / max(zoom, 0.01)
-    ch = cw / out_aspect
-    scale = min(total_w / cw, total_h / ch, 1.0)
-    return cw * scale, ch * scale
-
-
-def _build_frames(camera: list[dict], duration: float, fps: int,
-                   total_w: float, total_h: float, out_w: int, out_h: int,
-                   transition_seconds: float, swoop_zoom_factor: float) -> list[tuple]:
-    """
-    Returns list of (cx, cy, cw, ch) per output frame — center + crop size in
-    source-canvas pixels. Camera holds steady on each block for its dwell
-    window, then does a short swoop transition (pan + brief zoom-out/in) to
-    the next block — independent of how long that block is shown for.
-    """
-    out_aspect = out_w / out_h
-
-    poses = []
-    for i, kf in enumerate(camera):
-        cx, cy = kf["center"]
-        if i == 0:
-            cw, ch = _auto_fit(total_w, total_h, out_aspect)
-        else:
-            cw, ch = _zoom_crop(kf["block_w"], kf["zoom"], total_w, total_h, out_aspect)
-        poses.append({"start": kf["start"], "end": kf.get("end"),
-                      "cx": cx, "cy": cy, "cw": cw, "ch": ch})
-
-    # Resolve dwell-end per pose: hold until shortly before the next transition starts
-    for i, p in enumerate(poses):
-        if i + 1 < len(poses):
-            next_start = poses[i + 1]["start"]
-            natural_end = p["end"] if (p["end"] is not None and p["end"] > p["start"]) else next_start
-            p["dwell_end"] = max(p["start"], min(natural_end, next_start - transition_seconds))
-        else:
-            p["dwell_end"] = duration
-
-    frames = []
-    cur_t = 0.0
-    widen = max(1.0 / max(swoop_zoom_factor, 0.05), 1.0)
-
-    for i, p in enumerate(poses):
-        dwell_frames = max(0, round((p["dwell_end"] - cur_t) * fps))
-        frames.extend([(p["cx"], p["cy"], p["cw"], p["ch"])] * dwell_frames)
-        cur_t = p["dwell_end"]
-
-        if i + 1 < len(poses):
-            nxt = poses[i + 1]
-            gap = max(0.0, nxt["start"] - cur_t)
-            trans_secs = max(0.15, min(transition_seconds, gap)) if gap > 0 else transition_seconds
-            trans_frames = max(1, round(trans_secs * fps))
-
-            for k in range(trans_frames):
-                t = k / max(trans_frames - 1, 1)
-                te = _cubic_ease(t)
-                cx = _lerp(p["cx"], nxt["cx"], te)
-                cy = _lerp(p["cy"], nxt["cy"], te)
-                base_cw = _lerp(p["cw"], nxt["cw"], te)
-                base_ch = _lerp(p["ch"], nxt["ch"], te)
-
-                swoop = math.sin(t * math.pi)  # 0 at both ends, 1 at the midpoint
-                scale_up = 1.0 + (widen - 1.0) * swoop
-                cw, ch = base_cw * scale_up, base_ch * scale_up
-
-                clamp = min(total_w / cw, total_h / ch, 1.0)
-                frames.append((cx, cy, cw * clamp, ch * clamp))
-
-            cur_t += trans_secs
-
-    total = round(duration * fps)
-    if len(frames) < total:
-        frames.extend([frames[-1]] * (total - len(frames)))
-    return frames[:total]
+    return 3 * t ** 2 - 2 * t ** 3
 
 
 def _probe_audio_duration(audio_path: Path) -> float | None:
-    """Returns the real duration of an audio file via ffprobe, or None on failure."""
     try:
         out = subprocess.run(
             ["ffprobe", "-v", "error", "-show_entries", "format=duration",
@@ -118,49 +30,126 @@ def _probe_audio_duration(audio_path: Path) -> float | None:
         return None
 
 
+def _build_frames(slides: list[dict], duration: float, fps: int,
+                  out_w: int, out_h: int, z_factor: float) -> list[tuple]:
+    frames = []
+    cur_t = 0.0
+
+    for i, slide in enumerate(slides):
+        start_t = slide["start_time"]
+        end_t = slide["end_time"]
+        next_start = slides[i + 1]["start_time"] if i + 1 < len(slides) else duration
+
+        trans_secs = 0.0
+        gap = max(0.0, next_start - cur_t)
+        if gap > 0:
+            trans_secs = max(0.15, min(0.9, gap * 0.5))
+
+        dwell_end = max(start_t, min(end_t, next_start - trans_secs))
+
+        dwell_frames = max(0, round((dwell_end - cur_t) * fps))
+        for _ in range(dwell_frames):
+            frames.append(("dwell", i, 1.0, 0.0))
+
+        cur_t = dwell_end
+
+        if i + 1 < len(slides):
+            gap = max(0.0, next_start - cur_t)
+            trans_secs = max(0.15, min(0.9, gap)) if gap > 0 else 0.15
+            trans_frames = max(1, round(trans_secs * fps))
+
+            for k in range(trans_frames):
+                t = k / max(trans_frames - 1, 1)
+                te = _cubic_ease(t)
+                swoop = math.sin(t * math.pi)
+                zoom = 1.0 + z_factor * swoop
+                frames.append(("trans", i, zoom, te))
+
+            cur_t += trans_secs
+
+    total = round(duration * fps)
+    if len(frames) < total:
+        last = frames[-1] if frames else ("dwell", 0, 1.0, 0.0)
+        frames.extend([last] * (total - len(frames)))
+    return frames[:total]
+
+
+def _render_frame(info: tuple, images: list[Image.Image],
+                  out_w: int, out_h: int) -> Image.Image:
+    kind, idx, zoom, alpha = info
+
+    if kind == "dwell":
+        img = images[idx]
+        if zoom != 1.0:
+            nw, nh = int(out_w * zoom), int(out_h * zoom)
+            img = img.resize((nw, nh), Image.LANCZOS)
+            left = (nw - out_w) // 2
+            top = (nh - out_h) // 2
+            img = img.crop((left, top, left + out_w, top + out_h))
+        return img
+
+    # transition: alpha-blend outgoing (idx) and incoming (idx+1) with zoom
+    out_img = images[idx]
+    in_img = images[idx + 1]
+
+    if zoom != 1.0:
+        nw, nh = int(out_w * zoom), int(out_h * zoom)
+        out_img = out_img.resize((nw, nh), Image.LANCZOS)
+        in_img = in_img.resize((nw, nh), Image.LANCZOS)
+        left = (nw - out_w) // 2
+        top = (nh - out_h) // 2
+        out_img = out_img.crop((left, top, left + out_w, top + out_h))
+        in_img = in_img.crop((left, top, left + out_w, top + out_h))
+
+    alpha = min(1.0, max(0.0, alpha))
+    return Image.blend(out_img, in_img, alpha)
+
+
 def run(project: str):
-    cfg  = config.load()
+    cfg = config.load()
     proj = config.project_dir(project)
-    meta = json.loads((proj / "godslide_meta.json").read_text(encoding="utf-8"))
+
+    slides_data = json.loads((proj / "slides.json").read_text(encoding="utf-8"))
+    slides = slides_data["slides"]
+    duration = slides_data["total_duration"]
 
     render_cfg = cfg.get("render", {})
-    fps        = cfg.get("framerate", 30)
-    out_w      = cfg["resolution"]["width"]
-    out_h      = cfg["resolution"]["height"]
-    crf        = render_cfg.get("crf", 20)
-    preset     = render_cfg.get("preset", "fast")
-    resample   = getattr(Image, render_cfg.get("resampler", "LANCZOS"))
-    transition_seconds = render_cfg.get("transition_seconds", 0.9)
-    swoop_zoom_factor  = render_cfg.get("swoop_zoom_factor", 0.72)
+    fps = cfg.get("framerate", 30)
+    out_w = cfg["resolution"]["width"]
+    out_h = cfg["resolution"]["height"]
+    crf = render_cfg.get("crf", 20)
+    preset = render_cfg.get("preset", "fast")
+    z_factor = render_cfg.get("transition_zoom", 0.08)
 
-    canvas  = meta["canvas"]
-    total_w = canvas["width"]
-    total_h = canvas["height"]
-
-    png_path   = proj / meta["godslide"]
-    audio_path = proj / meta["audio"]
-    out_path   = proj / "output.mp4"
-    duration   = meta["duration"]
+    audio_path = proj / "audio.mp3"
+    out_path = proj / "output.mp4"
 
     if audio_path.exists():
-        real_duration = _probe_audio_duration(audio_path)
-        if real_duration is not None and abs(real_duration - duration) > 0.1:
-            print(f"  ⚠ plan duration ({duration:.2f}s) doesn't match actual audio "
-                  f"({real_duration:.2f}s) — using the real audio length so nothing gets clipped")
-            duration = real_duration
+        real_dur = _probe_audio_duration(audio_path)
+        if real_dur is not None and abs(real_dur - duration) > 0.1:
+            print(f"  ⚠ slides duration ({duration:.2f}s) vs actual audio "
+                  f"({real_dur:.2f}s) — using real audio length")
+            duration = real_dur
 
-    print(f"  🖼  Loading {png_path.name}...")
-    src    = Image.open(png_path)
-    frames = _build_frames(
-        meta["camera"], duration, fps,
-        total_w, total_h, out_w, out_h,
-        transition_seconds, swoop_zoom_factor,
-    )
+    print(f"  🖼  Loading {len(slides)} slide images...")
+    images_dir = proj / "images"
+    images: list[Image.Image] = []
+    for slide in slides:
+        sid = slide["id"]
+        img_path = images_dir / f"slide_{sid}.png"
+        if img_path.exists():
+            img = Image.open(img_path).convert("RGB")
+        else:
+            print(f"  ⚠ slide_{sid}.png missing — using placeholder")
+            img = Image.new("RGB", (out_w, out_h), (11, 15, 26))
+        images.append(img.resize((out_w, out_h), Image.LANCZOS))
+
+    frames = _build_frames(slides, duration, fps, out_w, out_h, z_factor)
     total = len(frames)
-    print(f"  🎬 Rendering {total} frames @ {fps}fps ({duration:.1f}s, "
-          f"{transition_seconds}s swoop transitions)...")
 
-    # build FFmpeg command — pipe raw RGB in, encode with audio
+    print(f"  🎬 Rendering {total} frames @ {fps}fps ({duration:.1f}s, "
+          f"{z_factor:.0%} zoom swoop transitions)…")
+
     ffmpeg_cmd = [
         "ffmpeg", "-y",
         "-f", "rawvideo", "-vcodec", "rawvideo",
@@ -175,13 +164,10 @@ def run(project: str):
         str(out_path),
     ]
 
-    proc = subprocess.Popen(ffmpeg_cmd, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    proc = subprocess.Popen(ffmpeg_cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
 
-    for i, (cx, cy, cw, ch) in enumerate(frames):
-        x0 = max(0.0, min(cx - cw / 2, total_w - cw))
-        y0 = max(0.0, min(cy - ch / 2, total_h - ch))
-        box   = (int(x0), int(y0), int(x0 + cw), int(y0 + ch))
-        frame = src.crop(box).resize((out_w, out_h), resample)
+    for i, info in enumerate(frames):
+        frame = _render_frame(info, images, out_w, out_h)
         proc.stdin.write(frame.tobytes())
 
         if i == 0:
@@ -193,10 +179,17 @@ def run(project: str):
             pct = 100 * done / total
             remaining = (total - done) / fps_actual if fps_actual > 0 else 0
             print(f"    frame {done}/{total} ({pct:.0f}%) — "
-                  f"{fps_actual:.1f} fps — ETA {remaining/60:.1f} min")
+                  f"{fps_actual:.1f} fps — ETA {remaining / 60:.1f} min")
 
     proc.stdin.close()
     proc.wait()
+
+    stderr_out = proc.stderr.read().decode(errors="ignore")
+    if proc.returncode != 0:
+        print(f"  ✗ FFmpeg exited with code {proc.returncode}")
+        for line in stderr_out.strip().splitlines()[-8:]:
+            print(f"    {line}")
+        return
 
     size_mb = out_path.stat().st_size / 1_048_576
     print(f"  ✓ output.mp4 ({size_mb:.1f} MB)")

@@ -1,0 +1,63 @@
+You are planning an Islamic educational video slideshow.
+
+SCRIPT (Bengali narration — read for meaning and structure):
+────────────
+{script_text}
+────────────
+
+INDEXED SRT — every spoken line with its line number and timestamps.
+Use these line numbers to mark precise slide boundaries.
+────────────
+{srt_indexed}
+────────────
+
+TOTAL AUDIO DURATION: {total_duration}s
+
+────────────
+TASK
+────────────
+
+Split this narration into SLIDES. Each slide = one coherent scene or topic that
+deserves its own background image. Slides play in sequence, changing at the
+correct timestamps.
+
+RULES (read carefully):
+- Aim for 8–18 slides. Fewer than 5 is too coarse; more than 22 is too granular.
+- Each slide must cover a complete, self-contained idea or scene. Don't split
+  mid-sentence unless the sentence itself bridges two clear visual moments.
+- Use the SRT line numbers (the 4-digit numbers at the start of each line) to
+  set start_idx and end_idx — exactly which SRT segments belong to this slide.
+- Every single SRT segment must belong to ONE slide. No gaps, no overlaps.
+- First slide MUST start at SRT line 0001. Last slide MUST end at the last SRT line.
+- Boundaries should be at natural pauses: sentence endings, topic shifts, speaker
+  transitions. Aim for each slide to cover 4–15 SRT segments.
+
+role: one of "opening", "verse", "story", "reflection", "warning", "question",
+      "closing". Use "verse" for any Quranic verse or Hadith.
+
+topic: 3–7 words in Bengali summarizing what the slide is about.
+
+image_concept: ONE detailed sentence in English describing the scene/atmosphere.
+  - Be visually specific: lighting (golden hour, candlelit, overcast), architecture
+    (mosque interior, courtyard, minaret silhouette), nature (desert, garden, sea).
+  - Each slide must have a DISTINCT concept from the others. Avoid repetition.
+  - Do NOT describe text, calligraphy, or inscriptions — images must be text-free.
+  - Mood matters: serene, dramatic, hopeful, awe, intimate — reflect the slide's role.
+
+────────────
+OUTPUT — respond ONLY with valid JSON, no markdown fences:
+────────────
+
+{
+  "title": "video title in English (5–12 words)",
+  "slides": [
+    {
+      "id": 1,
+      "role": "opening",
+      "topic": "ভূমিকা ও মূল প্রশ্ন",
+      "start_idx": 1,
+      "end_idx": 12,
+      "image_concept": "vast mosque courtyard at golden hour, arched colonnades casting long shadows, warm amber light flooding the marble floor"
+    }
+  ]
+}
