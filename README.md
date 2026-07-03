@@ -1,9 +1,8 @@
 # islamiq — Slideshow Video Generator
 
 Turns a plain-text Bengali script into an Islamic video slideshow with
-narrated audio, AI-generated background images, and Pillow-rendered
-subtitles. Supports free image generation via Pollinations and paid via
-Nano Banana.
+narrated audio and AI-generated background images. Supports free image
+generation via Pollinations and paid via Nano Banana.
 
 ---
 
@@ -13,10 +12,10 @@ Nano Banana.
 cp secrets.example.json secrets.json
 # edit secrets.json and paste your Gemini API key + ElevenLabs API key
 
-python run.py tts     --project sample   # script.txt → audio.mp3 + script.srt  ← review
+python run.py tts     --project sample   # script.txt → audio.mp3 + script.srt
 python run.py plan    --project sample   # script.txt + audio → slides.json     ← review
 python run.py images  --project sample   # slides.json + script → images/slide_N.png
-python run.py render  --project sample   # images/ + audio + srt → output.mp4
+python run.py render  --project sample   # images/ + audio → output.mp4
 ```
 
 Or run the full pipeline with built-in review pauses:
@@ -48,7 +47,7 @@ FFmpeg must be on your PATH (used by `render`).
 | `rejoin` | `_tts_chunks/` | `audio.mp3` + `script.srt` | — (no API calls) |
 | `plan` | `script.txt` + `audio.mp3` + `script.srt` | `slides.json` | Gemini (1 call) |
 | `images` | `slides.json` + `script.txt` + `script.srt` | `images/slide_N.png` | Gemini (1/slide, expand prompt) + Image API (1/slide) |
-| `render` | `images/` + `audio.mp3` + `slides.json` + `script.srt` | `output.mp4` | FFmpeg |
+| `render` | `images/` + `audio.mp3` + `slides.json` | `output.mp4` | FFmpeg |
 
 ---
 
@@ -87,10 +86,6 @@ pipes them into FFmpeg. Each slide plays for its dwell window, then a swoop
 transition — a crossfade with a brief zoom-out pulse at the midpoint — carries
 the viewer to the next slide.
 
-SRT subtitles are overlaid on each frame using pre-rendered text layers with
-semi-transparent background bars. Font auto-sizing ensures long lines fit
-within the frame. Bangla and Arabic fonts are configurable.
-
 ---
 
 ## Image generation providers
@@ -122,7 +117,7 @@ billing enabled for image generation.
 ```
 islamiq/
 ├── run.py                        ← CLI entry point
-├── config.json                   ← resolution, LLM models, render & text config
+├── config.json                   ← resolution, LLM models, render config
 ├── secrets.json                  ← YOUR API KEYS — gitignored, never committed
 ├── secrets.example.json          ← committed template
 │
@@ -139,7 +134,7 @@ islamiq/
 │   ├── tts.py                    ← script.txt → audio.mp3 + script.srt
 │   ├── planner.py                ← script.txt + audio → slides.json  [1 LLM call]
 │   ├── imager.py                 ← slides.json + script → images/slide_N.png
-│   └── renderer.py               ← images/ + audio + srt → output.mp4
+│   └── renderer.py               ← images/ + audio → output.mp4
 │
 ├── prompts/
 │   ├── planner.txt               ← LLM prompt: split script into slides
@@ -190,16 +185,6 @@ islamiq/
     "crf": 20,
     "preset": "fast",
     "transition_zoom": 0.08
-  },
-  "text": {
-    "enable": true,
-    "font_bangla": "/system/fonts/NotoSansBengali-VF.ttf",
-    "font_arabic": "/system/fonts/NotoNaskhArabic-Regular.ttf",
-    "font_size": 38,
-    "bar_opacity": 0.55,
-    "bar_pad_h": 32,
-    "bar_pad_v": 16,
-    "margin_bottom": 60
   }
 }
 ```
@@ -207,12 +192,6 @@ islamiq/
 | Section | Key | What it controls |
 |---------|-----|-----------------|
 | `render.transition_zoom` | `0.08` | Zoom-out intensity during swoop (0=no zoom) |
-| `text.enable` | `true` | Toggle SRT subtitle overlay |
-| `text.font_bangla` | path | Font for Bengali text |
-| `text.font_arabic` | path | Font for Arabic text |
-| `text.font_size` | `38` | Base subtitle font size (auto-shrinks for long lines) |
-| `text.bar_opacity` | `0.55` | Opacity of the dark bar behind subtitles |
-| `text.margin_bottom` | `60` | Pixels from bottom edge |
 
 Use a more capable model (e.g. `gemini-3.1-flash`) for `model_plan` in
 `config.json` if the slide boundaries aren't landing well.
@@ -248,7 +227,6 @@ python run.py render --project myep               # re-render with updated image
 - Image concept wrong → edit `image_concept` in `slides.json`, re-run `images --slide N`
 - Image prompt not matching content → edit `prompts/imager_expand.txt`, re-run `images`
 - Transition too fast/slow → adjust `render.transition_zoom`, re-run `render`
-- Subtitle font too large/small → adjust `text.font_size`, re-run `render`
 - Want different image provider → change `image_gen.provider` in `config.json`
 
 ---
