@@ -1,7 +1,14 @@
-"""core/image_gen.py — image generation wrapper. Nano Banana (Gemini native image gen) by default."""
+"""core/image_gen.py — image generation wrapper.
+
+Providers:
+  - placeholder      : solid-colour debug image (no API)
+  - pollinations     : free, no API key needed (FLUX model)
+  - nano_banana      : Gemini native image gen (requires billing)
+"""
 import base64
 import requests
 from pathlib import Path
+from urllib.parse import quote
 from core.config import load, get_api_key
 
 
@@ -38,10 +45,59 @@ def generate(prompt: str, out_path: Path, aspect_ratio: str | None = None) -> bo
 
     if provider == "placeholder":
         return _generate_placeholder(prompt, out_path)
+    elif provider == "pollinations":
+        return _generate_pollinations(prompt, out_path, cfg, aspect_ratio)
     elif provider == "nano_banana":
         return _generate_nano_banana(prompt, out_path, cfg, aspect_ratio)
     else:
         raise ValueError(f"Unknown image_gen provider: {provider}")
+
+
+# ── pollinations (free, no API key) ──────────────────────────────────────────
+
+def _generate_pollinations(prompt: str, out_path: Path, cfg: dict,
+                           aspect_ratio: str | None) -> bool:
+    """Generate via Pollinations.AI — free, no API key, anonymous access.
+    GET https://image.pollinations.ai/prompt/{prompt}
+    Rate limit ~1 request / 15s anonymous (configurable via referrer/token)."""
+    timeout = cfg.get("timeout", 60)
+    model = cfg.get("pollinations_model", "flux")
+    dims = _aspect_to_dims(aspect_ratio, cfg)
+
+    full_prompt = build_full_prompt(prompt, aspect_ratio)
+    url = f"https://image.pollinations.ai/prompt/{quote(full_prompt)}"
+    params = {
+        "width": dims["w"],
+        "height": dims["h"],
+        "model": model,
+        "nologo": "true",
+    }
+
+    try:
+        r = requests.get(url, params=params, timeout=timeout)
+        if r.status_code == 200 and r.headers.get("Content-Type", "").startswith("image"):
+            out_path.write_bytes(r.content)
+            return True
+        print(f"  ⚠ Pollinations {r.status_code}: {r.text[:200] if not r.headers.get('Content-Type','').startswith('image') else 'image response error'}")
+    except Exception as e:
+        print(f"  ⚠ Pollinations request error: {type(e).__name__}")
+
+    return False
+
+
+def _aspect_to_dims(aspect_ratio: str | None, cfg: dict) -> dict:
+    """Map an aspect-ratio string to pixel dimensions, defaulting to config resolution."""
+    res = load()["resolution"]
+    base_w, base_h = res["width"], res["height"]
+    if aspect_ratio:
+        try:
+            aw, ah = aspect_ratio.split(":")
+            aw, ah = int(aw), int(ah)
+            base_w = 1280 if aw / ah >= 1 else 768
+            base_h = int(base_w * ah / aw)
+        except Exception:
+            pass
+    return {"w": base_w, "h": base_h}
 
 
 # ── placeholder ────────────────────────────────────────────────────────────

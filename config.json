@@ -25,10 +25,11 @@
     }
   },
   "image_gen": {
-    "provider": "nano_banana",
+    "provider": "pollinations",
+    "mode": "auto",
+    "pollinations_model": "flux",
     "model_id": "gemini-2.5-flash-image",
-    "mode": "manual",
-    "timeout": 60
+    "timeout": 90
   },
   "render": {
     "crf": 20,
@@ -36,5 +37,15 @@
     "transition_seconds": 0.8,
     "transition_zoom": 0.08,
     "ken_burns_zoom": 0.02
+  },
+  "text": {
+    "enable": true,
+    "font_bangla": "/system/fonts/NotoSansBengali-VF.ttf",
+    "font_arabic": "/system/fonts/NotoNaskhArabic-Regular.ttf",
+    "font_size": 38,
+    "bar_opacity": 0.55,
+    "bar_pad_h": 32,
+    "bar_pad_v": 16,
+    "margin_bottom": 60
   }
 }

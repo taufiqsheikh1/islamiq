@@ -1,21 +1,30 @@
-You are writing a precise, cinematic background-image generation prompt for one block of an Islamic educational video slide.
+You are designing a background image for ONE slide in an Islamic educational video slideshow.
 
-## BLOCK
-Role: {role}
-Topic: {topic}
-Image concept (from the art director): {image_concept}
+## FULL VIDEO CONTEXT
+{full_context}
+
+## THIS SLIDE'S EXACT SCRIPT PORTION
+The narrator says the following while this slide is shown:
+
+---BEGIN PORTION---
+{script_portion}
+---END PORTION---
+
+Slide role: {role}
+Slide topic (Bengali): {topic}
+Additional concept hint: {image_concept}
 
 ## YOUR JOB
-Expand the concept above into a full image generation prompt, 5-8 sentences, one paragraph. The image sits BEHIND on-screen text — it supplies atmosphere, not information.
+Read the script portion above carefully. Write a precise, cinematic image generation prompt for THIS SPECIFIC slide. The image is the background behind on-screen narration text.
 
-Structure (blend naturally into one paragraph, don't label the parts):
-- The scene — specific and cinematic, building directly on the given concept. Not "mosque" but "the interior of an ancient mosque at dusk, arched colonnades receding into amber shadow, a single shaft of warm light across worn stone tiles."
-- Atmosphere and light — mood, time of day, lighting quality, colour palette.
-- A compositional note — keep the centre relatively open and dark so on-screen text stays legible.
+The image MUST visually reflect the mood, themes, and subject matter of this portion — not the whole video. If the portion discusses Quranic verses about hypocrisy (munafiq), the image could show stark contrast of light and shadow. If it discusses mercy and healing, the image could show serene nature. Always match the specific content.
 
-STRICT RULE: No text in the image, ever. No calligraphy, inscriptions, Quranic text, manuscript writing, open Mushafs, or any written element on any surface. Convey scholarly or Quranic atmosphere through texture, light, geometry, and setting — never through visible writing.
+Structure (blend naturally into one paragraph, 5-8 sentences):
+- The scene — specific and cinematic, anchored in what this portion is about
+- Atmosphere and light — mood, time of day, lighting quality, colour palette
+- Composition — keep the centre relatively open and dark for text legibility
 
----
+STRICT RULE: No text, calligraphy, inscriptions, Quranic verses, manuscript writing, open Mushafs, or any written element on any surface. Convey atmosphere through texture, light, geometry, and setting — never through visible writing.
 
 ## OUTPUT FORMAT
 Respond with the prompt paragraph only. No JSON, no markdown fences, no labels, no preamble.
