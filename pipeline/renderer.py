@@ -138,11 +138,11 @@ def run(project: str):
     images: list[Image.Image] = []
     for slide in slides:
         sid = slide["id"]
-        img_path = images_dir / f"slide_{sid}.png"
+        img_path = images_dir / f"{sid}.png"
         if img_path.exists():
             img = Image.open(img_path).convert("RGB")
         else:
-            print(f"  ⚠ slide_{sid}.png missing — using placeholder")
+            print(f"  ⚠ {sid}.png missing — using placeholder")
             img = Image.new("RGB", (out_w, out_h), (11, 15, 26))
         images.append(img.resize((out_w, out_h), Image.LANCZOS))
 

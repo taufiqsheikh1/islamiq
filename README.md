@@ -14,7 +14,7 @@ cp secrets.example.json secrets.json
 
 python run.py tts     --project sample   # script.txt → audio.mp3 + script.srt
 python run.py plan    --project sample   # script.txt + audio → slides.json     ← review
-python run.py images  --project sample   # slides.json + script → images/slide_N.png
+python run.py images  --project sample   # slides.json + script → images/N.png (prompts.txt in manual mode)
 python run.py render  --project sample   # images/ + audio → output.mp4
 ```
 
@@ -46,7 +46,7 @@ FFmpeg must be on your PATH (used by `render`).
 | `tts` | `script.txt` | `audio.mp3` + `script.srt` + `_tts_chunks/` | ElevenLabs (1 call/chunk) |
 | `rejoin` | `_tts_chunks/` | `audio.mp3` + `script.srt` | — (no API calls) |
 | `plan` | `script.txt` + `audio.mp3` + `script.srt` | `slides.json` | Gemini (1 call) |
-| `images` | `slides.json` + `script.txt` + `script.srt` | `images/slide_N.png` | Gemini (1/slide, expand prompt) + Image API (1/slide) |
+| `images` | `slides.json` + `script.txt` + `script.srt` | `images/N.png` or `images/prompts.txt` | Gemini (1/slide, expand prompt) + Image API (1/slide) + Quran API |
 | `render` | `images/` + `audio.mp3` + `slides.json` | `output.mp4` | FFmpeg |
 
 ---
@@ -133,7 +133,7 @@ islamiq/
 ├── pipeline/
 │   ├── tts.py                    ← script.txt → audio.mp3 + script.srt
 │   ├── planner.py                ← script.txt + audio → slides.json  [1 LLM call]
-│   ├── imager.py                 ← slides.json + script → images/slide_N.png
+│   ├── imager.py                 ← slides.json + script → images/N.png
 │   └── renderer.py               ← images/ + audio → output.mp4
 │
 ├── prompts/
@@ -149,8 +149,8 @@ islamiq/
         ├── _script_summary.txt   ← cached LLM summary (long scripts)
         ├── slides.json           ← slide boundaries + image concepts
         ├── images/
-        │   ├── slide_1.png
-        │   ├── slide_N.png
+        │   ├── 1.png
+        │   ├── N.png
         │   └── prompts.txt       ← manual-mode prompts (if any failed)
         └── output.mp4            ← final video
 ```

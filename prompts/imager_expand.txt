@@ -1,11 +1,12 @@
-You are designing a background image for ONE slide in an Islamic educational video slideshow.
+You are an expert director designing Islamic educational infographic slides. Each image IS the slide — self-contained with text content and atmospheric storytelling.
 
-## FULL VIDEO CONTEXT
+## FULL VIDEO CONTEXT (Bengali)
 {full_context}
 
-## THIS SLIDE'S EXACT SCRIPT PORTION
-The narrator says the following while this slide is shown:
+## ARABIC QURANIC VERSES (accuracy verified — use these exact texts)
+{arabic_verses}
 
+## THIS SLIDE'S EXACT SCRIPT PORTION (Bengali)
 ---BEGIN PORTION---
 {script_portion}
 ---END PORTION---
@@ -14,17 +15,34 @@ Slide role: {role}
 Slide topic (Bengali): {topic}
 Additional concept hint: {image_concept}
 
-## YOUR JOB
-Read the script portion above carefully. Write a precise, cinematic image generation prompt for THIS SPECIFIC slide. The image is the background behind on-screen narration text.
+## COMPOSITION — Infographic Blend Layout
+The image has two text zones layered over a thematic scene:
 
-The image MUST visually reflect the mood, themes, and subject matter of this portion — not the whole video. If the portion discusses Quranic verses about hypocrisy (munafiq), the image could show stark contrast of light and shadow. If it discusses mercy and healing, the image could show serene nature. Always match the specific content.
+**Upper Panel — Arabic Verse:**
+- The Quranic Arabic verse(s) from the ARABIC QURANIC VERSES section in elegant, large Arabic calligraphy
+- Largest and most visually prominent element on the slide
+- Rendered on a parchment scroll, decorative panel, stone tablet, or textile matching the historical era
+- Gold, amber, or ivory text tones against a darker or warm contrasting background
+- If no Arabic verses are provided above, skip this panel entirely and make Bengali text the primary element
 
-Structure (blend naturally into one paragraph, 5-8 sentences):
-- The scene — specific and cinematic, anchored in what this portion is about
-- Atmosphere and light — mood, time of day, lighting quality, colour palette
-- Composition — keep the centre relatively open and dark for text legibility
+**Lower Panel — Bengali Translation:**
+- The Bengali translation or summary extracted from the SCRIPT PORTION above
+- Clear, readable Bengali script — medium size, smaller than Arabic but larger than decorative elements
+- On a distinct surface: paper, clean stone tablet, fabric banner, or subtle gradient panel
+- High contrast for legibility
 
-STRICT RULE: No text, calligraphy, inscriptions, Quranic verses, manuscript writing, open Mushafs, or any written element on any surface. Convey atmosphere through texture, light, geometry, and setting — never through visible writing.
+**Thematic Environment (surrounding both panels):**
+- Cinematic historical/Islamic scene filling remaining space
+- Architecture, landscapes, celestial elements, or conceptual imagery matching the slide topic and role
+- Must integrate with text panels — enrich without competing
+
+## STYLE & RULES
+- MUSEUM-QUALITY: Historical illustration with modern infographic clarity, rich textures, volumetric light, cinematic lighting
+- FILL SPACE: No large empty walls, floors, or skies — fill with architectural detail, patterns, foliage, cultural artifacts
+- LAYERED DEPTH: Foreground details (objects, textures, lanterns, scrolls), midground narrative, background atmosphere
+- HIERARCHY: Arabic verse (largest) → Bengali text (medium) → Thematic imagery → Decorative details
+- AVOID: Minimalist empty compositions, generic flat backgrounds, centered single objects, blank areas
+- ROLE-AWARE MOOD: "verse" (reverent, illuminated), "story" (narrative, human-scale), "reflection" (contemplative), "warning" (dramatic), "opening" (grand), "closing" (peaceful)
 
 ## OUTPUT FORMAT
-Respond with the prompt paragraph only. No JSON, no markdown fences, no labels, no preamble.
+Respond with the final image prompt paragraph only — a single dense paragraph (6-10 sentences). No labels, no markdown, no preamble.

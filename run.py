@@ -5,7 +5,7 @@ islamiq — Slideshow Video Generator
 Pipeline:
   tts     script.txt → audio.mp3 + script.srt
   plan    script.txt + audio + srt → slides.json
-  images  slides.json → images/slide_N.png
+  images  slides.json → images/N.png
   render  images/ + audio → output.mp4
 
 Rejoin workflow (experiment with gap_ms without re-calling ElevenLabs):

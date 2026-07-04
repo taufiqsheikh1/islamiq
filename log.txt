@@ -1,0 +1,55 @@
+Your diagnosis is spot on. The reason your current images feel "empty" is that the AI model (LLM) is treating your request as a *summary* rather than a *compositional instruction*. When you give an AI a simple prompt like "A mosque at sunset," it naturally defaults to a safe, centered, minimalist composition.
+To move from "generic stock art" to "museum-quality educational storytelling"—like the depth seen in **1000142782.png** (with its integration of icons, text, and environmental storytelling) and **1000142784.png** (which balances calendars, action, and symbolism)—you need to change the **instruction architecture** in your pipeline.
+Here is the plan to transform your image generation.
+### The Plan: Architecting the Prompt
+Your pipeline relies on the imager stage. Currently, the LLM is likely just taking the slide text and outputting a single prompt. We will force it to "Think" before it "Draws."
+#### Step 1: Force "Chain-of-Thought" in your LLM prompt
+Modify prompts/imager_expand.txt. Instead of asking for a prompt, instruct the LLM to output a **Scene Specification** block first, followed by the final image prompt. This forces the model to fill in the "layers" (Background, Midground, Foreground) before it generates the final string.
+#### Step 2: Implement "Constraint-Based" Prompting
+The model needs to be told exactly what *not* to do (e.g., "no empty skies," "no centered portraits").
+#### Step 3: Define "Educational Density"
+We will explicitly tell the model to prioritize "Visual Literacy" (objects, tools, clothing, architecture) over "Aesthetic Minimalism."
+### Implementation: The New imager_expand.txt
+Replace the content of prompts/imager_expand.txt with this structured template. This ensures the model creates an "information-rich" canvas every time.
+```markdown
+You are an expert director for an educational documentary. Your goal is to generate an image prompt that is dense, visually rich, and tells a story, similar to high-quality historical infographics.
+
+### INSTRUCTIONS:
+1. First, analyze the provided slide narration and context.
+2. Generate a "Scene Specification" using the template below.
+3. Finally, generate the "Final Image Prompt" using the details from your specification.
+
+### SCENE SPECIFICATION TEMPLATE:
+- **Main Subject:** (What is the primary focus?)
+- **Setting & Era:** (Historical context, location, time of day)
+- **Foreground (Micro):** (Small, tactile details: objects, books, tools, hands, textures)
+- **Midground (Narrative):** (The main action or interaction)
+- **Background (Macro):** (Atmospheric depth: architecture, landscapes, celestial elements, or secondary story-telling)
+- **Symbolic Elements:** (Icons, light, or items that reinforce the educational theme)
+- **Visual Style:** (Museum-quality educational illustration, rich textures, cinematic lighting)
+
+### RULES FOR THE FINAL PROMPT:
+- FILL SPACE: Never leave large empty walls, floors, or skies. If there is a void, fill it with architectural detail, foliage, decorative patterns, or historical objects.
+- LAYERED STORYTELLING: Ensure the foreground, midground, and background all contain distinct, relevant details (e.g., if it is a scene of worship, show the mosque structure in the back, people praying in the mid, and a Quran or prayer beads in the front).
+- AVOID: Minimalist compositions, centered portraits with nothing else, generic AI-style flat backgrounds, empty space.
+- CINEMATIC DEPTH: Use volumetric light and dramatic perspectives to create depth.
+- STYLE: Combine "museum-quality historical illustration" with "modern, clean infographic clarity."
+
+### OUTPUT FORMAT:
+[SCENE SPECIFICATION]
+... (Your analysis here) ...
+
+[FINAL IMAGE PROMPT]
+(The final, dense, descriptive paragraph used for the generator)
+
+```
+### Why this will fix your issues
+ 1. **Complexity without Clutter:** By forcing the model to define **Foreground**, **Midground**, and **Background** separately, you ensure that the image feels "layered" (like in **1000142785.png** where the family scene is deeply connected to the home environment).
+ 2. **Educational Weight:** By explicitly asking for "historical artifacts" and "symbolic elements," you push the AI to include items like books, scrolls, or tools, which matches the visual language of **1000142782.png** (which successfully incorporates icons and text-supporting imagery).
+ 3. **Consistency:** The "Scene Specification" step acts as a guardrail. If the LLM doesn't have a plan for the "Background," the prompt for the image generator will be weak. This ensures every slide is as dense as the next.
+### Advice for Visual Consistency
+Looking at your references, you have two types of slides:
+ * **Narrative/Emotional Scenes:** Like **1000142785.png** (Family prayer). For these, in your imager_expand.txt instruction, add: *"Keep the human elements warm and relatable, but surround them with historically authentic, rich environmental detail."*
+ * **Informational/Theological Slides:** Like **1000142787.png** or **1000142784.png**. For these, add: *"Ensure the image provides a conceptual visual metaphor (like scales or landscapes) to support the textual content, avoiding literalism."*
+By splitting your prompt logic into this "Think-then-Draw" architecture, you should see an immediate increase in the density and "educational value" of the slides generated by your islamiq pipeline.
+Would you like me to refine the prompt logic for a specific type of slide (e.g., one that focuses purely on complex Quranic verses) to ensure it handles that specific density well?

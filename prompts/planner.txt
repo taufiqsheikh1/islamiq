@@ -41,7 +41,7 @@ image_concept: ONE detailed sentence in English describing the scene/atmosphere.
   - Be visually specific: lighting (golden hour, candlelit, overcast), architecture
     (mosque interior, courtyard, minaret silhouette), nature (desert, garden, sea).
   - Each slide must have a DISTINCT concept from the others. Avoid repetition.
-  - Do NOT describe text, calligraphy, or inscriptions — images must be text-free.
+  - Describe a rich infographic composition with layered visual storytelling — images include text panels and atmospheric depth.
   - Mood matters: serene, dramatic, hopeful, awe, intimate — reflect the slide's role.
 
 ────────────

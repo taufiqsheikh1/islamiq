@@ -26,7 +26,7 @@
   },
   "image_gen": {
     "provider": "pollinations",
-    "mode": "auto",
+    "mode": "manual",
     "pollinations_model": "flux",
     "model_id": "gemini-2.5-flash-image",
     "timeout": 90
