@@ -26,8 +26,10 @@ The image has two text zones layered over a thematic scene:
 - Gold, amber, or ivory text tones against a darker or warm contrasting background
 - If no Arabic verses are provided above, skip this panel entirely and make Bengali text the primary element
 
-**Lower Panel — Bengali Translation:**
-- The Bengali translation or summary extracted from the SCRIPT PORTION above
+**Lower Panel — Bengali Text (MUST BE VERBATIM):**
+- Copy the ENTIRE Bengali text from the SCRIPT PORTION above WORD-FOR-WORD into this panel
+- Do NOT write placeholder phrases like "the Bengali text" or "the provided translation"
+- The image generator cannot render text it doesn't see — every Bengali word the narrator speaks must appear in your output
 - Clear, readable Bengali script — medium size, smaller than Arabic but larger than decorative elements
 - On a distinct surface: paper, clean stone tablet, fabric banner, or subtle gradient panel
 - High contrast for legibility
@@ -42,9 +44,10 @@ The image has two text zones layered over a thematic scene:
 - FILL SPACE: No large empty walls, floors, or skies — fill with architectural detail, patterns, foliage, cultural artifacts
 - LAYERED DEPTH: Foreground details (objects, textures, lanterns, scrolls), midground narrative, background atmosphere
 - HIERARCHY: Arabic verse (largest) → Bengali text (medium) → Thematic imagery → Decorative details
+- BENGALI TEXT IS THE PROMPT: Your output must contain the actual Bengali words from the SCRIPT PORTION. Never replace them with "the provided text" or similar phrases. The image model renders character-by-character from your prompt — invisible text cannot be rendered.
 - AVOID: Minimalist empty compositions, generic flat backgrounds, centered single objects, blank areas
 - COMPOSE FOR {aspect_ratio} ASPECT RATIO: All elements, panels, and background must fit within this ratio — do not describe cropped or off-frame compositions
 - ROLE-AWARE MOOD: "verse" (reverent, illuminated), "story" (narrative, human-scale), "reflection" (contemplative), "warning" (dramatic), "opening" (grand), "closing" (peaceful)
 
 ## OUTPUT FORMAT
-Respond with the final image prompt paragraph only — a single dense paragraph (6-10 sentences). No labels, no markdown, no preamble.
+Write the final image prompt as a single dense paragraph (6-10 sentences). You may write in Bengali or English. CRITICAL: The Bengali text from the SCRIPT PORTION must appear VERBATIM in your output — it is the most important content. No labels, no markdown, no preamble.
