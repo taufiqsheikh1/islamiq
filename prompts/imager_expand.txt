@@ -67,4 +67,4 @@ You are the designer. You choose:
 
 ## OUTPUT FORMAT
 
-A single dense paragraph (6-10 sentences) describing the complete slide image. Write entirely in Bengali (বাংলা). Zero English. No labels, no markdown, no preamble.
+A single paragraph in Bengali (বাংলা) — no English. Be as detailed as the composition demands. No labels, no markdown.
