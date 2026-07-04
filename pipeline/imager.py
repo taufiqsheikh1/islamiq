@@ -1,12 +1,12 @@
 """pipeline/imager.py — slides.json → images/N.png
 
-For each slide, extracts the actual script portion via SRT word-search, provides
-LLM with full video context (Bengali summary for long scripts), and asks the LLM
-to generate a scene-specific image prompt. That prompt is then sent to the
-configured image generator (Pollinations, Nano Banana, etc.).
+Two-step LLM pipeline:
+  1. Text Decider — determines what text (Arabic refs, Bengali translations,
+     key statements) should appear on each slide
+  2. Scene Generator — generates a cinematic image prompt that renders the
+     chosen text elements visually
 
-Quranic verse references in the script portion are detected via regex and fetched
-from api.alquran.cloud for accurate Arabic text before prompt generation.
+Quranic verses are fetched from api.alquran.cloud for accurate Arabic text.
 """
 import json
 import re
@@ -14,8 +14,6 @@ import requests
 from math import gcd
 from pathlib import Path
 from core import llm, config, image_gen, srt as srt_mod
-
-SUMMARY_THRESHOLD = 3000
 
 # ── Bengali numeral conversion ─────────────────────────────────────────────
 
@@ -144,77 +142,86 @@ def _extract_script_portion(script_text: str, segments: list[dict],
     return script_text[start_pos:end_pos].strip()
 
 
-# ── cached script summary ──────────────────────────────────────────────────
+# ── Step 1: Text Decider ───────────────────────────────────────────────────
 
-def _get_or_create_summary(script_text: str, proj: Path,
-                            cfg_llm: dict) -> str | None:
-    """Return cached Bangla summary for long scripts, generating one if needed.
-    Returns None for short scripts (full text is used instead)."""
-    if len(script_text) < SUMMARY_THRESHOLD:
-        return None
+def _build_verses_info(verses: list[dict]) -> str:
+    if not verses:
+        return "এই স্লাইডে কোনো কুরআনের আয়াতের রেফারেন্স নেই।"
+    parts = [f"সূরা {v['surah']}, আয়াত {v['ayah']}" for v in verses]
+    return "; ".join(parts)
 
-    cache_path = proj / "_script_summary.txt"
-    if cache_path.exists():
-        return cache_path.read_text(encoding="utf-8").strip()
 
-    prompt = (
-        "\u098F\u0987 \u09AC\u09BE\u0982\u09B2\u09BE \u0987\u09B8\u09B2\u09BE\u09AE\u09BF\u0995 "
-        "\u09B6\u09BF\u0995\u09CD\u09B7\u09BE\u09AE\u09C2\u09B2\u0995 \u09AD\u09BF\u09A1\u09BF\u0993 "
-        "\u09B8\u094D\u0995\u09CD\u09B0\u09BF\u09AA\u09CD\u099F\u09C7\u09B0 \u098F\u0995\u099F\u09BF "
-        "\u09B8\u09BE\u09B0\u09B8\u0982\u0995\u09CD\u09B7\u09C7\u09AA \u09A4\u09C8\u09B0\u09BF "
-        "\u0995\u09B0\u09C1\u09A8\u0964\n"
-        "\u09AA\u09CD\u09B0\u09A7\u09BE\u09A8 \u09AC\u09BF\u09B7\u09AF\u09BC, \u09AE\u09C2\u09B2 "
-        "\u09AC\u09BE\u09B0\u09CD\u09A4\u09BE \u098F\u09AC\u0982 \u09AC\u09BF\u09AC\u09B0\u09A3\u09C7\u09B0 "
-        "\u09A7\u09BE\u09B0\u09BE \u0985\u09A8\u09CD\u09A4\u09B0\u09CD\u09AD\u09C1\u0995\u09CD\u09A4 "
-        "\u0995\u09B0\u09C1\u09A8\u0964\n"
-        "\u09AC\u09BE\u0982\u09B2\u09BE\u09AF\u09BC \u09EC-\u09E7\u09E6\u099F\u09BF "
-        "\u09AA\u09AF\u09BC\u09C7\u09A8\u09CD\u099F\u09C7 \u0989\u09A4\u09CD\u09A4\u09B0 "
-        "\u09A6\u09BF\u09A8, \u09AA\u09CD\u09B0\u09A4\u09BF \u09AA\u09AF\u09BC\u09C7\u09A8\u09CD\u099F "
-        "\u09E7-\u09E8 \u09AC\u09BE\u0995\u09CD\u09AF\u0964\n\n"
-        f"\u09B8\u09CD\u0995\u09CD\u09B0\u09BF\u09AA\u09CD\u099F:\n{script_text}\n\n"
-        "\u09B6\u09C1\u09A7\u09C1\u09AE\u09BE\u09A4\u09CD\u09B0 \u09AA\u09AF\u09BC\u09C7\u09A8\u09CD\u099F "
-        "\u0986\u0995\u09BE\u09B0\u09C7 \u0989\u09A4\u09CD\u09A4\u09B0 \u09A6\u09BF\u09A8, "
-        "\u0995\u09CB\u09A8\u09CB \u09AD\u09C2\u09AE\u09BF\u0995\u09BE \u099B\u09BE\u09A1\u09BC\u09BE\u0964"
-    )
+def _decide_text(script_portion: str, topic: str, role: str,
+                 verses: list[dict], cfg_llm: dict) -> list[dict] | None:
+    prompt_tpl = (Path(__file__).parent.parent / "prompts"
+                  / "imager_text.txt").read_text(encoding="utf-8")
+
+    verses_info = _build_verses_info(verses)
+
+    prompt = (prompt_tpl
+              .replace("{topic}", topic)
+              .replace("{role}", role)
+              .replace("{script_portion}", script_portion)
+              .replace("{verses_info}", verses_info))
 
     model = cfg_llm.get("model_design", cfg_llm["model_plan"])
-    result = llm.ask(prompt, model=model, temperature=0.3, max_tokens=1024)
-    if result:
-        summary_text = result.strip()
-        cache_path.write_text(summary_text, encoding="utf-8")
-        return summary_text
+    result = llm.ask_json(prompt, model=model, temperature=0.3, max_tokens=512)
+    if result and isinstance(result, dict):
+        return result.get("text_elements", [])
     return None
 
 
-# ── LLM image-prompt expansion ─────────────────────────────────────────────
+def _validate_text_elements(text_elements: list[dict] | None,
+                             has_verses: bool) -> bool:
+    if not text_elements or not isinstance(text_elements, list):
+        return False
 
-def _expand_concept(slide: dict, script_portion: str, full_context: str,
-                    arabic_verses_text: str, aspect_ratio: str, cfg_llm: dict) -> str:
+    types = set()
+    for el in text_elements:
+        t = str(el.get("type", ""))
+        text = str(el.get("text", "")).strip()
+        if not text or not t:
+            return False
+        types.add(t)
+
+    has_bengali = bool({"bengali_translation", "bengali_key_statement"} & types)
+    if not has_bengali:
+        return False
+
+    if has_verses:
+        return types == {"reference", "bengali_translation"}
+    else:
+        return types == {"bengali_key_statement"}
+
+
+def _format_text_elements_for_scene(text_elements: list[dict],
+                                     arabic_verses_text: str) -> str:
+    lines = []
+    for el in text_elements:
+        t = el.get("type", "")
+        text = el.get("text", "")
+        if t == "reference":
+            lines.append(f"সূরা রেফারেন্স: {text}")
+        elif t == "bengali_translation":
+            lines.append(f"বাংলা অনুবাদ: {text}")
+        elif t == "bengali_key_statement":
+            lines.append(f"মূল বক্তব্য: {text}")
+
+    if arabic_verses_text:
+        lines.append(f"\nআরবি আয়াত (হুবহু ব্যবহার করুন):\n{arabic_verses_text}")
+
+    return "\n".join(lines)
+
+
+# ── Step 2: Scene Generator ─────────────────────────────────────────────────
+
+def _expand_concept(slide: dict, text_elements_text: str,
+                    aspect_ratio: str, cfg_llm: dict) -> str:
     prompt_tpl = (Path(__file__).parent.parent / "prompts"
                   / "imager_expand.txt").read_text(encoding="utf-8")
 
-    if not arabic_verses_text:
-        arabic_verses_text = ("(\u098F\u0987 \u09B8\u09CD\u09B2\u09BE\u0987\u09A1\u09C7 "
-                              "\u09B8\u09B0\u09BE\u09B8\u09B0\u09BF \u0995\u09CB\u09A8\u09CB \u0995\u09C1\u09B0\u0986\u09A8\u09C7\u09B0 "
-                              "\u0986\u09AF\u09BC\u09BE\u09A4 \u0989\u09B2\u09CD\u09B2\u09C7\u0996 \u09A8\u09C7\u0987 \u0964 "
-                              "\u09AC\u09BE\u09A7\u09CD\u09AF\u09A4\u09BE\u09AE\u09C2\u09B2\u0995: \u0986\u09AA\u09A8\u09BE\u0995\u09C7 "
-                              "\u0985\u09AC\u09B6\u09CD\u09AF\u0987 TOPIC \u09A5\u09C7\u0995\u09C7 "
-                              "\u098F\u0995\u099F\u09BF \u09B8\u0982\u0995\u09CD\u09B7\u09BF\u09AA\u09CD\u09A4, "
-                              "\u09AA\u09CD\u09B0\u09AD\u09BE\u09AC\u09B6\u09BE\u09B2\u09C0 \u09AC\u09BE\u0982\u09B2\u09BE "
-                              "\u09AE\u09C2\u09B2 \u09AC\u0995\u09CD\u09A4\u09AC\u09CD\u09AF \u09AC\u09BE \u09AA\u09CD\u09B0\u09B6\u09CD\u09A8 "
-                              "\u09A4\u09C8\u09B0\u09BF \u0995\u09B0\u09C7 \u09A4\u09BE \u0987\u09AE\u09C7\u099C\u09C7\u09B0 \u09AD\u09BF\u09A4\u09B0\u09C7 "
-                              "\u099F\u09C7\u0995\u09CD\u09B8\u099F \u09B9\u09BF\u09B8\u09C7\u09AC\u09C7 \u09A6\u09C7\u0996\u09BE\u09A4\u09C7 "
-                              "\u09B9\u09AC\u09C7 (\u09AF\u09C7\u09AE\u09A8 \u09AA\u09BE\u09A5\u09B0\u09C7 \u0996\u09CB\u09A6\u09BE\u0987, "
-                              "\u0986\u09B2\u09CB\u09B0 \u09AE\u09A7\u09CD\u09AF\u09C7 \u09AD\u09BE\u09B8\u09AE\u09BE\u09A8, "
-                              "\u09AA\u09BE\u09B0\u09CD\u099A\u09AE\u09C7\u09A8\u09CD\u099F\u09C7 \u09B2\u09C7\u0996\u09BE\u0964) "
-                              "\u09AC\u09BE\u0982\u09B2\u09BE \u099F\u09C7\u0995\u09CD\u09B8\u099F \u099B\u09BE\u09A1\u09BC\u09BE "
-                              "\u0995\u09CB\u09A8\u09CB \u099B\u09AC\u09BF \u09A4\u09C8\u09B0\u09BF \u0995\u09B0\u09BE \u09AF\u09BE\u09AC\u09C7 \u09A8\u09BE\u0964 "
-                              "\u098F\u099F\u09BF \u09AC\u09BE\u09A7\u09CD\u09AF\u09A4\u09BE\u09AE\u09C2\u09B2\u0995\u0964)")
-
     prompt = (prompt_tpl
-              .replace("{full_context}", full_context)
-              .replace("{script_portion}", script_portion)
-              .replace("{arabic_verses}", arabic_verses_text)
+              .replace("{text_elements}", text_elements_text)
               .replace("{aspect_ratio}", aspect_ratio)
               .replace("{role}", str(slide.get("role", "")))
               .replace("{topic}", str(slide.get("topic", "")))
@@ -259,12 +266,6 @@ def run(project: str, slide_id: int | None = None):
     print(f"  📖 Script: {len(script_text)} chars, {len(segments)} SRT segments, "
           f"{len(slides)} slides")
 
-    # Context for the LLM — Bangla summary for long scripts, full text for short ones
-    summary = _get_or_create_summary(script_text, proj, cfg["llm"])
-    full_context = summary or script_text
-    ctx_label = "summary" if summary else "full script"
-    print(f"  📋 Context: {ctx_label} ({len(full_context)} chars)")
-
     images_dir = proj / "images"
     images_dir.mkdir(exist_ok=True)
 
@@ -293,27 +294,54 @@ def run(project: str, slide_id: int | None = None):
         script_portion = _extract_script_portion(
             script_text, segments, start_idx, end_idx)
 
-        print(f"  🎨 Slide {sid}: extracting prompt from script "
+        print(f"  🎨 Slide {sid}: 2-step prompt "
               f"(SRT lines {start_idx}→{end_idx}, "
               f"{len(script_portion)} chars)...")
 
-        # Get Quranic verses — primary source: planner's 'verses' field
-        verse_refs = _normalize_planner_verses(slide.get('verses', []))
+        # Step 1 — Text Decider
+        verses = slide.get("verses", [])
+        has_verses = bool(verses)
+
+        text_elements = None
+        for retry in range(3):
+            text_elements = _decide_text(
+                script_portion, str(slide.get("topic", "")),
+                str(slide.get("role", "")), verses, cfg["llm"])
+            if _validate_text_elements(text_elements, has_verses):
+                break
+            print(f"     ⚠ Text validation failed (attempt {retry+1})")
+
+        if not _validate_text_elements(text_elements, has_verses):
+            topic = str(slide.get("topic", ""))
+            print(f"     ⚠ Text decider failed — using topic as key statement")
+            text_elements = [{"type": "bengali_key_statement", "text": topic}]
+
+        n_text = len(text_elements) if text_elements else 0
+        print(f"     ✓ Text elements: {n_text}")
+
+        # Fetch Arabic verses
+        verse_refs = _normalize_planner_verses(verses)
         if not verse_refs:
             verse_refs = _detect_verses(script_portion)
         arabic_verses_text = ""
         if verse_refs:
-            total_ayahs = sum(len(r['ayah_range']) for r in verse_refs)
+            total_ayahs = sum(len(r["ayah_range"]) for r in verse_refs)
             print(f"     📖 {len(verse_refs)} verse reference(s) → {total_ayahs} ayah(s)")
             arabic_verses_text = _fetch_arabic_verses(verse_refs)
             if arabic_verses_text:
                 print(f"     ✓ Fetched Arabic text ({len(arabic_verses_text)} chars)")
             else:
-                print(f"     ⚠ Quran API failed — continuing with script portion only")
+                print(f"     ⚠ Quran API failed — continuing without Arabic text")
 
-        full_prompt = _expand_concept(slide, script_portion, full_context,
-                                      arabic_verses_text, aspect_ratio, cfg["llm"])
+        # Format text elements for step 2
+        formatted_text = _format_text_elements_for_scene(
+            text_elements, arabic_verses_text)
 
+        # Step 2 — Scene Generator
+        full_prompt = _expand_concept(slide, formatted_text,
+                                       aspect_ratio, cfg["llm"])
+
+        # Append raw Arabic text
         if arabic_verses_text:
             full_prompt += "\n\n\u0986\u09B0\u09AC\u09BF \u0986\u09AF\u09BC\u09BE\u09A4:\n" + arabic_verses_text
 

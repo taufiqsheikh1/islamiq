@@ -1,68 +1,37 @@
-You generate image prompts for an Islamic educational video. Describe ONE cinematic photograph or museum-quality illustration — like a cinematographer or painter would. Do NOT describe slide layouts, text positioning instructions, or presentation elements. Focus on what the image LOOKS like visually: lighting, colors, textures, materials, atmosphere, architecture, nature, shadows, depth.
+You are an image prompt writer for an Islamic educational video. Given the exact text elements that must appear on screen, describe ONE cinematic photograph or museum-quality illustration.
 
-## WHAT YOU HAVE TO WORK WITH
+## TEXT TO RENDER IN THIS IMAGE
 
-**FULL VIDEO CONTEXT (Bengali):**
-{full_context}
+{text_elements}
 
-**ACCURATE ARABIC VERSES (for this slide):**
-{arabic_verses}
+## METADATA
 
-**SCRIPT PORTION FOR THIS SLIDE (Bengali):**
----BEGIN PORTION---
-{script_portion}
----END PORTION---
-
-**Metadata:**
 - Slide role: {role}
 - Slide topic (Bengali): {topic}
 - Concept hint: {image_concept}
 - Aspect ratio: {aspect_ratio}
 
-## DESIGN PRINCIPLE — Complement, Don't Duplicate
+## DESIGN PRINCIPLE
 
-The narrator's voice already delivers the full message through audio. Your job is to create a slide that adds **visual depth the audio cannot provide**. Do NOT turn the slide into a transcription of the narration.
+The narrator's voice delivers the message through audio. Your task is to create a visually compelling image where the text above is rendered naturally within the scene. The text IS the content — you decide the visual packaging.
 
-**What belongs on the slide:**
-- The Arabic Quranic verses — they are the textual centerpiece. Render prominently.
-- Bengali translations of those verses — the viewer should read the meaning
-- A key insight, phrase, or takeaway from the Bengali context if it adds punch
-- Thematic visuals, atmosphere, composition that make the message land harder
+You choose:
+- Layout — integrated scene, architectural framing, split composition, layered depth
+- Text rendering style — carved in ancient stone, floating calligraphy in beams of light, handwritten on aged parchment, woven into fabric
+- Visual metaphor — what setting best carries the slide's message
+- Balance — how much prominence text gets vs imagery
 
-**IMPORTANCE-WEIGHTED TEXT — what material do you have?**
+## CONSTRAINTS
 
-For each slide, evaluate the available content and decide what text goes on screen using this priority order:
-
-1. ARABIC VERSES — highest priority. If provided, they MUST appear prominently.
-2. BENGALI VERSE TRANSLATIONS — include so viewers can read the meaning alongside the Arabic.
-3. KEY STATEMENT — mandatory floor. If the slide has no verses (priority 1-2 are empty), extract or craft ONE concise, thought-provoking Bengali statement, question, or key phrase from the topic. Every slide must have at least one line of Bengali text on screen. Never deliver a text-empty image.
-4. NARRATION TRANSCRIPT — DO NOT include. Audio handles the full speech. Never paste the entire script portion as a text block.
-
-Rule: "What material do I have? What's most important? Fit the highest-priority items. Floor = minimum one Bengali line."
-
-**Hebrew/Arabic verse display:**
-- Use elegant Arabic calligraphy prominent in the composition
-- Place and size it as a creative design choice — it could be a large background element, floating calligraphy, integrated into architecture, or on a surface
-
-## CREATIVE FREEDOM
-
-You are the designer. You choose:
-- Layout — panels, integrated scene, conceptual art, architectural framing, split composition, layered depth. No forced template.
-- Text placement — where the Arabic and Bengali text sits in the composition
-- Visual metaphor — what scene, setting, or concept best carries the slide's message
-- Balance — how much screen space goes to text vs imagery, based on the slide's role
-
-**The only constraints:**
-- {aspect_ratio} aspect ratio — everything fits within this frame. Your output MUST mention this ratio explicitly.
-- IMAGE, NOT SLIDE LAYOUT — Describe a photograph or painting, not a PowerPoint template. Use visual language: lighting, colors, textures, materials, weather, shadows, depth, scale. Do NOT write "place text here," "arrange on the right side," or any positioning instructions. Text belongs IN the scene — carved in stone, on parchment scrolls, as floating calligraphy in light, woven into fabric — never positioned like UI.
-- Museum-quality historical illustration with rich textures, cinematic volumetric lighting
-- FILL SPACE — no empty walls, skies, or floors. Pack with architectural detail, patterns, foliage, artifacts
+- {aspect_ratio} aspect ratio — output MUST mention this ratio explicitly
+- IMAGE, NOT SLIDE LAYOUT — Describe a photograph or painting. Use visual language: lighting, colors, textures, materials, shadows, depth. Never use UI language like "place text here" or "arrange on the right side."
+- Museum-quality illustration with rich textures, cinematic volumetric lighting
+- FILL SPACE — no empty voids. Pack with architectural detail, patterns, foliage, artifacts
 - LAYERED DEPTH — foreground, midground, background each have distinct detail
 - HIERARCHY — the viewer's eye should know where to look first, then second
-- ALL OUTPUT IN BANGLA — every word you write must be Bengali. Zero English. No exceptions. Scene descriptions, labels, composition notes — everything in বাংলা.
-- BANGLA VERSE REFERENCES — use "সূরা বাকারা, আয়াত ১০" format when labeling verses, never "Surah 2:10" or "(10)".
-- Arabic text must be the exact verses provided — use them as-is
-- Bengali text that appears on screen must match the SCRIPT PORTION — do not fabricate translations
+- ALL OUTPUT IN BANGLA — every word in Bengali. Zero English.
+- The text provided above MUST appear in the image — describe how it is rendered visually
+- Do NOT fabricate or change the provided text. Use exactly what was given.
 - ROLE-AWARE MOOD:
   - "opening" — grand, inviting, sets the stage
   - "verse" — reverent, illuminated, the text is the hero
@@ -74,4 +43,4 @@ You are the designer. You choose:
 
 ## OUTPUT FORMAT
 
-বাংলায় একটি একক প্যারাগ্রাফ লিখুন। {aspect_ratio} অনুপাত উল্লেখ করে শুরু করুন। দৃশ্যের চাক্ষুষ বর্ণনার পাশাপাশি, ছবির ভিতরে কী কী টেক্সট (আরবি ক্যালিগ্রাফি, বাংলা অনুবাদ, বাংলা মূল বক্তব্য) দেখা যাচ্ছে এবং তা কীভাবে রেন্ডার হয়েছে (পাথরের গায়ে খোদাই, আলোকরশ্মিতে ভাসমান ক্যালিগ্রাফি, প্রাচীন পার্চমেন্টে লেখা, দেয়ালের গায়ে উৎকীর্ণ) তাও স্পষ্টভাবে বর্ণনা করতে হবে। কোনো লেবেল বা মার্কডাউন নয়।
+বাংলায় একটি একক প্যারাগ্রাফ। {aspect_ratio} অনুপাত দিয়ে শুরু করুন। উপরে দেওয়া লেখাগুলো ছবির ভিতরে কীভাবে রেন্ডার হয়েছে তা স্পষ্টভাবে বর্ণনা করুন — পাথরে খোদাই, আলোর মধ্যে ভাসমান, পার্চমেন্টে লেখা ইত্যাদি। কোনো লেবেল বা মার্কডাউন নয়।
