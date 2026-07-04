@@ -14,6 +14,7 @@ You are an expert director designing Islamic educational infographic slides. Eac
 Slide role: {role}
 Slide topic (Bengali): {topic}
 Additional concept hint: {image_concept}
+Image aspect ratio: {aspect_ratio}
 
 ## COMPOSITION — Infographic Blend Layout
 The image has two text zones layered over a thematic scene:
@@ -42,6 +43,7 @@ The image has two text zones layered over a thematic scene:
 - LAYERED DEPTH: Foreground details (objects, textures, lanterns, scrolls), midground narrative, background atmosphere
 - HIERARCHY: Arabic verse (largest) → Bengali text (medium) → Thematic imagery → Decorative details
 - AVOID: Minimalist empty compositions, generic flat backgrounds, centered single objects, blank areas
+- COMPOSE FOR {aspect_ratio} ASPECT RATIO: All elements, panels, and background must fit within this ratio — do not describe cropped or off-frame compositions
 - ROLE-AWARE MOOD: "verse" (reverent, illuminated), "story" (narrative, human-scale), "reflection" (contemplative), "warning" (dramatic), "opening" (grand), "closing" (peaceful)
 
 ## OUTPUT FORMAT

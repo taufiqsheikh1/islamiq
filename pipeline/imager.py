@@ -179,7 +179,7 @@ def _get_or_create_summary(script_text: str, proj: Path,
 # ── LLM image-prompt expansion ─────────────────────────────────────────────
 
 def _expand_concept(slide: dict, script_portion: str, full_context: str,
-                    arabic_verses_text: str, cfg_llm: dict) -> str:
+                    arabic_verses_text: str, aspect_ratio: str, cfg_llm: dict) -> str:
     prompt_tpl = (Path(__file__).parent.parent / "prompts"
                   / "imager_expand.txt").read_text(encoding="utf-8")
 
@@ -198,6 +198,7 @@ def _expand_concept(slide: dict, script_portion: str, full_context: str,
               .replace("{full_context}", full_context)
               .replace("{script_portion}", script_portion)
               .replace("{arabic_verses}", arabic_verses_text)
+              .replace("{aspect_ratio}", aspect_ratio)
               .replace("{role}", str(slide.get("role", "")))
               .replace("{topic}", str(slide.get("topic", "")))
               .replace("{image_concept}", str(slide.get("image_concept", ""))))
@@ -292,7 +293,10 @@ def run(project: str, slide_id: int | None = None):
                 print(f"     ⚠ Quran API failed — continuing with script portion only")
 
         full_prompt = _expand_concept(slide, script_portion, full_context,
-                                      arabic_verses_text, cfg["llm"])
+                                      arabic_verses_text, aspect_ratio, cfg["llm"])
+
+        if arabic_verses_text:
+            full_prompt += "\n\nIMPORTANT — Include these EXACT Arabic verses in the upper panel in elegant Arabic calligraphy:\n" + arabic_verses_text
 
         if mode == "auto":
             print(f"  🖼  Generating {sid}.png via "
