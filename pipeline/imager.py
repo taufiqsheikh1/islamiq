@@ -100,10 +100,6 @@ def _fetch_arabic_verses(verse_refs: list[dict]) -> str:
     for ref in verse_refs:
         surah = ref['surah']
         ayahs = ref['ayah_range']
-        if len(ayahs) == 1:
-            ref_str = f"{surah}:{ayahs[0]}"
-        else:
-            ref_str = f"{surah}:{ayahs[0]}-{ayahs[-1]}"
 
         verse_texts = []
         for ayah in ayahs:
@@ -114,13 +110,12 @@ def _fetch_arabic_verses(verse_refs: list[dict]) -> str:
                     data = r.json()
                     if data.get('code') == 200:
                         text = data['data']['text'].strip()
-                        in_surah = data['data'].get('numberInSurah', ayah)
-                        verse_texts.append(f"({in_surah}) {text}")
+                        verse_texts.append(text)
             except Exception:
                 continue
 
         if verse_texts:
-            results.append(f"\u0633\u0648\u0631\u0629 {surah} [{ref_str}]:\n" + " ".join(verse_texts))
+            results.append(" ".join(verse_texts))
 
     return "\n\n".join(results)
 
@@ -313,7 +308,7 @@ def run(project: str, slide_id: int | None = None):
                                       arabic_verses_text, aspect_ratio, cfg["llm"])
 
         if arabic_verses_text:
-            full_prompt += "\n\nIMPORTANT — Include these EXACT Arabic verses in the upper panel in elegant Arabic calligraphy:\n" + arabic_verses_text
+            full_prompt += "\n\nArabic verse(s):\n" + arabic_verses_text
 
         if mode == "auto":
             print(f"  🖼  Generating {sid}.png via "
