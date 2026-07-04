@@ -30,11 +30,11 @@ def _aspect_ratio_str(w: int, h: int) -> str:
     return f"{w // d}:{h // d}"
 
 
-# ── Quranic verse detection ────────────────────────────────────────────────
+# ── Quranic verse handling ─────────────────────────────────────────────────
 
 def _detect_verses(text: str) -> list[dict]:
-    """Scan text for Quranic verse references (surah:ayah patterns).
-    Returns list of [{'surah': int, 'ayah_range': [int, ...]}, ...]"""
+    """Fallback regex for digit-based verse references (e.g. 2:255, ২:২৫৫).
+    Primary source is the 'verses' field in slides.json from the planner."""
     refs = []
 
     # Pattern 1: Arabic numerals e.g. "2:255", "2:255-260"
@@ -76,6 +76,21 @@ def _detect_verses(text: str) -> list[dict]:
             seen.add(key)
             unique.append(ref)
     return unique
+
+
+def _normalize_planner_verses(verses: list[dict]) -> list[dict]:
+    """Convert planner's verses format to ayah_range format for _fetch_arabic_verses.
+    Input:  [{'surah': 2, 'ayah': 10}, {'surah': 2, 'ayah': 11}]
+    Output: [{'surah': 2, 'ayah_range': [10, 11]}]"""
+    groups: dict = {}
+    for v in verses:
+        surah = v.get('surah')
+        ayah = v.get('ayah')
+        if surah is None or ayah is None:
+            continue
+        groups.setdefault(surah, []).append(ayah)
+    return [{'surah': s, 'ayah_range': sorted(set(a))}
+            for s, a in groups.items()]
 
 
 def _fetch_arabic_verses(verse_refs: list[dict]) -> str:
@@ -280,8 +295,10 @@ def run(project: str, slide_id: int | None = None):
               f"(SRT lines {start_idx}→{end_idx}, "
               f"{len(script_portion)} chars)...")
 
-        # Detect and fetch Quranic verses
-        verse_refs = _detect_verses(script_portion)
+        # Get Quranic verses — primary source: planner's 'verses' field
+        verse_refs = _normalize_planner_verses(slide.get('verses', []))
+        if not verse_refs:
+            verse_refs = _detect_verses(script_portion)
         arabic_verses_text = ""
         if verse_refs:
             total_ayahs = sum(len(r['ayah_range']) for r in verse_refs)

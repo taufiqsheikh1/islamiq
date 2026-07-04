@@ -44,6 +44,13 @@ image_concept: ONE detailed sentence in English describing the scene/atmosphere.
   - Describe a rich infographic composition with layered visual storytelling — images include text panels and atmospheric depth.
   - Mood matters: serene, dramatic, hopeful, awe, intimate — reflect the slide's role.
 
+verses: ARRAY of objects — include this ONLY for slides that cite Quranic verses.
+  - For every verse referenced in this slide's text, resolve the surah name
+    and ayah number to their numeric values.
+  - Example: "সূরা আল-বাকারা, আয়াত দশ" → {"surah": 2, "ayah": 10}
+  - Example: "সূরা ইউনুস, আয়াত সাতান্ন" → {"surah": 10, "ayah": 57}
+  - Include one object per verse referenced. Use [] for slides with NO verses.
+
 ────────────
 OUTPUT — respond ONLY with valid JSON, no markdown fences:
 ────────────
@@ -57,7 +64,8 @@ OUTPUT — respond ONLY with valid JSON, no markdown fences:
       "topic": "ভূমিকা ও মূল প্রশ্ন",
       "start_idx": 1,
       "end_idx": 12,
-      "image_concept": "vast mosque courtyard at golden hour, arched colonnades casting long shadows, warm amber light flooding the marble floor"
+      "image_concept": "vast mosque courtyard at golden hour, arched colonnades casting long shadows, warm amber light flooding the marble floor",
+      "verses": []
     }
   ]
 }
