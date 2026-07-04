@@ -195,14 +195,21 @@ def _expand_concept(slide: dict, script_portion: str, full_context: str,
 
     if not arabic_verses_text:
         arabic_verses_text = ("(\u098F\u0987 \u09B8\u09CD\u09B2\u09BE\u0987\u09A1\u09C7 "
-                              "\u09B8\u09B0\u09BE\u09B8\u09B0\u09BF \u0995\u09CB\u09A8\u09CB "
-                              "\u0995\u09C1\u09B0\u0986\u09A8\u09C7\u09B0 "
-                              "\u0986\u09AF\u09BC\u09BE\u09A4 \u0989\u09B2\u09CD\u09B2\u09C7\u0996 "
-                              "\u09A8\u09C7\u0987 \u2014 \u0995\u09CB\u09A8\u09CB \u0986\u09B0\u09AC\u09BF "
-                              "\u099F\u09C7\u0995\u09CD\u09B8\u099F \u09AF\u09CB\u0997 "
-                              "\u0995\u09B0\u09AC\u09C7\u09A8 \u09A8\u09BE\u0964 Bengali text \u099F\u09BF\u0995\u09C7 "
-                              "primary text element \u09B9\u09BF\u09B8\u09C7\u09AC\u09C7 "
-                              "\u09AC\u09CD\u09AF\u09AC\u09B9\u09BE\u09B0 \u0995\u09B0\u09C1\u09A8\u0964)")
+                              "\u09B8\u09B0\u09BE\u09B8\u09B0\u09BF \u0995\u09CB\u09A8\u09CB \u0995\u09C1\u09B0\u0986\u09A8\u09C7\u09B0 "
+                              "\u0986\u09AF\u09BC\u09BE\u09A4 \u0989\u09B2\u09CD\u09B2\u09C7\u0996 \u09A8\u09C7\u0987 \u0964 "
+                              "\u09AC\u09BE\u09A7\u09CD\u09AF\u09A4\u09BE\u09AE\u09C2\u09B2\u0995: \u0986\u09AA\u09A8\u09BE\u0995\u09C7 "
+                              "\u0985\u09AC\u09B6\u09CD\u09AF\u0987 TOPIC \u09A5\u09C7\u0995\u09C7 "
+                              "\u098F\u0995\u099F\u09BF \u09B8\u0982\u0995\u09CD\u09B7\u09BF\u09AA\u09CD\u09A4, "
+                              "\u09AA\u09CD\u09B0\u09AD\u09BE\u09AC\u09B6\u09BE\u09B2\u09C0 \u09AC\u09BE\u0982\u09B2\u09BE "
+                              "\u09AE\u09C2\u09B2 \u09AC\u0995\u09CD\u09A4\u09AC\u09CD\u09AF \u09AC\u09BE \u09AA\u09CD\u09B0\u09B6\u09CD\u09A8 "
+                              "\u09A4\u09C8\u09B0\u09BF \u0995\u09B0\u09C7 \u09A4\u09BE \u0987\u09AE\u09C7\u099C\u09C7\u09B0 \u09AD\u09BF\u09A4\u09B0\u09C7 "
+                              "\u099F\u09C7\u0995\u09CD\u09B8\u099F \u09B9\u09BF\u09B8\u09C7\u09AC\u09C7 \u09A6\u09C7\u0996\u09BE\u09A4\u09C7 "
+                              "\u09B9\u09AC\u09C7 (\u09AF\u09C7\u09AE\u09A8 \u09AA\u09BE\u09A5\u09B0\u09C7 \u0996\u09CB\u09A6\u09BE\u0987, "
+                              "\u0986\u09B2\u09CB\u09B0 \u09AE\u09A7\u09CD\u09AF\u09C7 \u09AD\u09BE\u09B8\u09AE\u09BE\u09A8, "
+                              "\u09AA\u09BE\u09B0\u09CD\u099A\u09AE\u09C7\u09A8\u09CD\u099F\u09C7 \u09B2\u09C7\u0996\u09BE\u0964) "
+                              "\u09AC\u09BE\u0982\u09B2\u09BE \u099F\u09C7\u0995\u09CD\u09B8\u099F \u099B\u09BE\u09A1\u09BC\u09BE "
+                              "\u0995\u09CB\u09A8\u09CB \u099B\u09AC\u09BF \u09A4\u09C8\u09B0\u09BF \u0995\u09B0\u09BE \u09AF\u09BE\u09AC\u09C7 \u09A8\u09BE\u0964 "
+                              "\u098F\u099F\u09BF \u09AC\u09BE\u09A7\u09CD\u09AF\u09A4\u09BE\u09AE\u09C2\u09B2\u0995\u0964)")
 
     prompt = (prompt_tpl
               .replace("{full_context}", full_context)
@@ -308,7 +315,7 @@ def run(project: str, slide_id: int | None = None):
                                       arabic_verses_text, aspect_ratio, cfg["llm"])
 
         if arabic_verses_text:
-            full_prompt += "\n\nArabic verse(s):\n" + arabic_verses_text
+            full_prompt += "\n\n\u0986\u09B0\u09AC\u09BF \u0986\u09AF\u09BC\u09BE\u09A4:\n" + arabic_verses_text
 
         if mode == "auto":
             print(f"  🖼  Generating {sid}.png via "

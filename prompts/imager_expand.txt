@@ -74,4 +74,4 @@ You are the designer. You choose:
 
 ## OUTPUT FORMAT
 
-A single paragraph in Bengali (বাংলা) — no English. Begin by stating the {aspect_ratio} aspect ratio. Be as detailed as the composition demands. No labels, no markdown.
+বাংলায় একটি একক প্যারাগ্রাফ লিখুন। {aspect_ratio} অনুপাত উল্লেখ করে শুরু করুন। দৃশ্যের চাক্ষুষ বর্ণনার পাশাপাশি, ছবির ভিতরে কী কী টেক্সট (আরবি ক্যালিগ্রাফি, বাংলা অনুবাদ, বাংলা মূল বক্তব্য) দেখা যাচ্ছে এবং তা কীভাবে রেন্ডার হয়েছে (পাথরের গায়ে খোদাই, আলোকরশ্মিতে ভাসমান ক্যালিগ্রাফি, প্রাচীন পার্চমেন্টে লেখা, দেয়ালের গায়ে উৎকীর্ণ) তাও স্পষ্টভাবে বর্ণনা করতে হবে। কোনো লেবেল বা মার্কডাউন নয়।
