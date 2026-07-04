@@ -197,20 +197,31 @@ def _validate_text_elements(text_elements: list[dict] | None,
 def _format_text_elements_for_scene(text_elements: list[dict],
                                      arabic_verses_text: str) -> str:
     lines = []
+    refs = []
+    translations = []
+    key_statements = []
+
     for el in text_elements:
         t = el.get("type", "")
         text = el.get("text", "")
         if t == "reference":
-            lines.append(f"সূরা রেফারেন্স: {text}")
+            refs.append(text)
         elif t == "bengali_translation":
-            lines.append(f"বাংলা অনুবাদ: {text}")
+            translations.append(text)
         elif t == "bengali_key_statement":
-            lines.append(f"মূল বক্তব্য: {text}")
+            key_statements.append(text)
+
+    if refs:
+        lines.append(f"Verse reference (render this Bangla label): {', '.join(refs)}")
+    for t in translations:
+        lines.append(f"Bengali meaning (render this Bangla text):\n{t}")
+    for ks in key_statements:
+        lines.append(f"Key message (render this Bangla text):\n{ks}")
 
     if arabic_verses_text:
-        lines.append(f"\nআরবি আয়াত (হুবহু ব্যবহার করুন):\n{arabic_verses_text}")
+        lines.append(f"\nArabic — reproduce these exact calligraphy characters:\n{arabic_verses_text}")
 
-    return "\n".join(lines)
+    return "\n\n".join(lines)
 
 
 # ── Step 2: Scene Generator ─────────────────────────────────────────────────

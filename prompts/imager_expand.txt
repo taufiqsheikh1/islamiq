@@ -31,6 +31,7 @@ You choose:
 - HIERARCHY — the viewer's eye should know where to look first, then second
 - ALL OUTPUT IN BANGLA — every word in Bengali. Zero English.
 - The text provided above MUST appear in the image — describe how it is rendered visually
+- The English description lines above (e.g. "Verse reference", "Bengali meaning") are instructions telling you WHAT to render. Do NOT render these English words in the image. Only render the Bangla and Arabic text content.
 - Do NOT fabricate or change the provided text. Use exactly what was given.
 - ROLE-AWARE MOOD:
   - "opening" — grand, inviting, sets the stage
@@ -43,4 +44,4 @@ You choose:
 
 ## OUTPUT FORMAT
 
-বাংলায় একটি একক প্যারাগ্রাফ। {aspect_ratio} অনুপাত দিয়ে শুরু করুন। উপরে দেওয়া লেখাগুলো ছবির ভিতরে কীভাবে রেন্ডার হয়েছে তা স্পষ্টভাবে বর্ণনা করুন — পাথরে খোদাই, আলোর মধ্যে ভাসমান, পার্চমেন্টে লেখা ইত্যাদি। কোনো লেবেল বা মার্কডাউন নয়।
+বাংলায় একটি একক প্যারাগ্রাফ। {aspect_ratio} অনুপাত দিয়ে শুরু করুন। উপরে দেওয়া লেখাগুলো ছবির ভিতরে কীভাবে রেন্ডার হয়েছে তা স্পষ্টভাবে বর্ণনা করুন — পাথরে খোদাই, আলোর মধ্যে ভাসমান, পার্চমেন্টে লেখা ইত্যাদি। ইংরেজি নির্দেশনা লাইনগুলো (যেমন "Verse reference", "Bengali meaning") রেন্ডার করবেন না — শুধু বাংলা ও আরবি টেক্সট রেন্ডার করুন। কোনো লেবেল বা মার্কডাউন নয়।
