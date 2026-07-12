@@ -26,10 +26,12 @@
   },
   "image_gen": {
     "provider": "pollinations",
+    "huggingface_model": "black-forest-labs/FLUX.1-schnell",
     "mode": "manual",
     "pollinations_model": "flux",
     "model_id": "gemini-2.5-flash-image",
-    "timeout": 90
+    "timeout": 120,
+    "retries": 2
   },
   "render": {
     "crf": 20,

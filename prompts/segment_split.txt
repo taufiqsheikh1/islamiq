@@ -1,0 +1,18 @@
+You are a video editor analyzing a segment of a Bengali Islamic educational narration.
+
+Director note for the whole video:
+{director_note}
+
+Segment to analyze (sentences {start_idx} to {end_idx}, duration {duration_sec:.1f}s):
+---
+{segment_text}
+---
+
+Task: Decide whether this segment contains a dense topic shift, list, or dramatic speech that requires multiple visual scenes. If yes, return the sentence indices AFTER which a visual scene boundary should occur. The indices must be within the segment range [{start_idx}, {end_idx}-1] (i.e., never split after the last sentence).
+
+Respond ONLY with valid JSON in this exact format:
+{{
+  "split_after_indices": []
+}}
+
+If no split is needed, return an empty array.

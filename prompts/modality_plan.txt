@@ -1,0 +1,66 @@
+You are a world-class cinematographer designing shots for a Bengali Islamic educational video.
+
+GLOBAL DIRECTOR NOTE:
+{director_note}
+
+{previous_context}
+
+SCENE TO DESIGN (sentences {start_idx} to {end_idx}, duration {duration_sec:.1f}s):
+---
+{segment_text}
+---
+
+Detected Quranic verse references: {verse_refs}
+
+TASK: Design ONE visual scene for this exact segment.
+
+## Modality Selection
+
+Choose exactly one:
+- STATIC_IMAGE: cinematic image only, no text overlay (best for establishing shots, pure narrative).
+- HTML_ONLY: animated text on a CSS gradient/solid background, no base image (best for bullet points, verse breakdowns, dense arguments).
+- HYBRID_HTML: cinematic image WITH animated text overlaid (best for thematic imagery + floating Bengali/Arabic quotes).
+
+## Image Concept Rules
+
+When modality is STATIC_IMAGE or HYBRID_HTML, the image_concept field MUST follow these rules:
+
+1. Write in English — a concise 1-2 sentence visual description for an AI image generator.
+2. Be incredibly specific about: subject, lighting, composition, color palette, mood.
+3. Use cinematic keywords: "volumetric lighting, shallow depth of field, bokeh, rule of thirds, golden hour, misty atmosphere, lens flare, chiaroscuro".
+4. Set the mood to match Islamic educational content: serene, contemplative, reverent, warm, timeless, peaceful.
+5. Avoid any people/faces if possible — prefer environments, architecture, nature, manuscripts, light/shadows, abstract sacred geometry.
+6. NEVER describe text, calligraphy, or writing — all text is overlaid by the render engine.
+7. Use rich sensory details: textures (weathered wood, rough stone, silk), light quality (soft diffused, dramatic rim lighting), atmosphere (dust motes, mist, gentle fog).
+8. MUST use common nouns, avoid proper names of specific real-world locations.
+
+## Text Overlay Rules
+
+- Use "title" for scene headings (Bangla), "body" for narrative text (Bangla), "arabic" for Quranic verses (actual Arabic text), "translation" for Bangla meaning of verses.
+- For Bangla translation of any ayat, the text MUST come from the segment script above, NOT invented.
+- Keep 2-5 text elements max — viewers must be able to read during {duration_sec:.1f}s.
+- delay_frames are 30fps, relative to the start of THIS scene.
+
+## Arabic Verse Handling
+
+When verse references are detected and you choose HTML_ONLY or HYBRID_HTML:
+- Return verse_references as {{"surah": N, "ayah": M}} for each unique verse detected.
+- The system will fetch the authentic Arabic text from api.alquran.cloud and inject it.
+- In text_overlay, do NOT write the Arabic yourself — just use empty text or a reference tag, the system replaces it.
+
+## Output Format
+
+Return ONLY valid JSON (no markdown fences, no commentary):
+{{
+  "modality": "STATIC_IMAGE",
+  "image_concept": "A warm-lit, contemplative library interior with towering wooden bookshelves, a single beam of golden light streaming through a high arched window illuminating floating dust motes, weathered leather-bound volumes stacked on an ornate reading desk with brass fittings, deep shadows in the corners, cinematic volumetric lighting, shallow depth of field, rich amber and mahogany color palette, photorealistic, 8K.",
+  "text_overlay": [
+    {{"text": "সূরা আল-আসর", "style": "title", "delay_frames": 0}},
+    {{"text": "وَالْعَصْرِ", "style": "arabic", "delay_frames": 30}},
+    {{"text": "সময়ের কসম", "style": "translation", "delay_frames": 60}}
+  ],
+  "verse_references": [
+    {{"surah": 103, "ayah": 1}}
+  ],
+  "style_summary": "warm amber library with golden light"
+}}

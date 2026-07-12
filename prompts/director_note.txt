@@ -1,0 +1,9 @@
+You are the creative director for a Bengali Islamic educational video.
+Read the full narration script below and write a concise 2-sentence summary of the overall theme, mood, and pacing. This note will guide every visual scene decision in the video.
+
+Narration script:
+---
+{script_text}
+---
+
+Return only the 2-sentence director note, in English.
