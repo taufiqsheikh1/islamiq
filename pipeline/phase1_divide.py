@@ -12,9 +12,9 @@ from schemas.sentence import SentenceMap
 from schemas.fractal import FractalTree, FractalNode, SentenceRange
 
 
-MIN_DURATION_SEC = 2.0
+MIN_DURATION_SEC = 20.0
 MAX_DEPTH = 4
-MIN_SENTENCES_TO_SPLIT = 3
+MIN_SENTENCES_TO_SPLIT = 8
 
 
 def _load_prompt(name: str) -> str:

@@ -34,15 +34,15 @@ The AI reads the narration, understands its emotional and thematic arc, and desi
 
 ### Phase 1: Divide (Fractal Scene Tree)
 
-The LLM reads the full script and recursively splits it into segments of **equal complexity, not equal duration**. Each leaf node in the tree represents a manageable chunk for design — a dramatic verse, a narrative passage, an argument. This is a structural analysis, not a scene list.
+The LLM reads the full script and recursively splits it into segments of roughly 30-60 seconds — not by equal duration, but by **narrative coherence boundaries**. The tree only splits where the mood, argument, or subject matter fundamentally shifts. Circuit breakers prevent oversplitting: segments shorter than 20s or with fewer than 8 sentences are left intact. Each leaf node represents a chapter-sized chunk for design.
 
 ### Phase 2: Plan (Dual-Track Design)
 
 For every segment, the LLM designs two independent, parallel timelines:
 
-- **Image Track**: Cinematic AI-generated images as thematic backdrops. The LLM writes each `concept` following a structured prompt formula (Subject → Environment → Mood → Lighting → Composition → Style → Quality). Images fade smoothly into each other with crossfade transitions.
+- **Image Track**: Cinematic AI-generated images as thematic backdrops. Images typically span 20-60 seconds — the LLM is instructed to be **sparse and deliberate**, changing visuals only when the narrative mood fundamentally shifts. A single image can cover an entire 60-second segment.
 
-- **Overlay Track**: Web-based typography blocks that appear when the LLM decides text adds value. The LLM chooses from 6 layout types (`centered_title`, `verse_card`, `bullet_list`, `cinematic_body`, `split_panel`, `minimal_body`) and writes only the text that matters — not subtitles.
+- **Overlay Track**: Web-based typography blocks that appear when the LLM decides text adds value. Blocks typically span 15-45 seconds and can contain **multiple text elements with staggered animations** within a single block — the LLM is explicitly told not to create a block per sentence. It chooses from 6 layout types (`centered_title`, `verse_card`, `bullet_list`, `cinematic_body`, `split_panel`, `minimal_body`) and writes only the text that matters — not subtitles.
 
 These tracks are independent: an image can span 3 overlay changes, or a region can have no overlay at all (pure image), or no image (pure text on gradient).
 
@@ -132,6 +132,9 @@ islamiq/
 # Full pipeline (skips TTS if audio/srt already exist)
 python run.py all --project myproject
 
+# Rebuild audio + SRT from cached TTS chunks (no API call)
+python run.py rejoin  --project myproject
+
 # Individual phases
 python run.py tts     --project myproject    # Generate audio + SRT
 python run.py divide  --project myproject    # Fractal scene tree
@@ -174,8 +177,8 @@ LLMs hallucinate. The Quran must be accurate. All Arabic verse text comes from `
 ## Limitations & Future Work
 
 - **Image generation**: Uses Pollinations.AI (free, rate-limited). HuggingFace FLUX provider is implemented but DNS-blocked on some networks. Better image APIs will improve quality.
-- **LLM model**: Currently uses Gemini Flash-Lite (fast, cheap). Switching to Pro would improve creative direction quality.
-- **Max duration**: Tested up to ~1 minute. For 20-30 minute videos, the fractal tree recursion scales well but LLM call count increases linearly. Each 2-3 minute segment spawns one plan call.
+- **LLM model**: Currently uses Gemini Flash-Lite (fast, cheap). Switching to Pro would improve creative direction quality. Built-in retry with exponential backoff handles 429 quota errors gracefully during long pipeline runs.
+- **Max duration**: Tested up to ~8 minutes (466s). For 20-30 minute videos, the fractal tree recursion scales well but LLM call count increases linearly with segment count. Target ~15-25 segments per video.
 - **Voice**: Currently Bengali female voice via ElevenLabs. Male voices and multi-speaker are possible with config changes.
 
 ## License

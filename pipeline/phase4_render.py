@@ -24,6 +24,8 @@ def run(project: str, *, concurrency: int | None = None) -> Path:
     remotion_cli = render_engine / "node_modules" / ".bin" / "remotion.cmd"
     if not remotion_cli.exists():
         remotion_cli = "npx"
+    else:
+        remotion_cli = str(remotion_cli)
 
     public_dir = render_engine / "public"
     public_dir.mkdir(parents=True, exist_ok=True)
@@ -74,19 +76,12 @@ def run(project: str, *, concurrency: int | None = None) -> Path:
     print(f"     {' '.join(cmd)}")
 
     try:
-        result = subprocess.run(
+        subprocess.run(
             cmd,
             cwd=str(render_engine),
             check=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
         )
-        print(result.stdout)
     except subprocess.CalledProcessError as e:
-        print(e.stdout)
         raise RuntimeError(f"Remotion render failed with exit code {e.returncode}")
     finally:
         Path(props_path).unlink(missing_ok=True)

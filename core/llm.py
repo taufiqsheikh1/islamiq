@@ -25,17 +25,26 @@ def ask(prompt: str, *, model: str | None = None, temperature: float = 0.4,
         },
     }
 
-    for attempt in range(cfg.get("retries", 3)):
+    max_retries = cfg.get("retries", 3)
+    for attempt in range(max_retries):
         try:
             r = requests.post(url, json=payload, timeout=cfg.get("timeout", 60))
             if r.status_code == 200:
                 parts = r.json()["candidates"][0]["content"]["parts"]
                 return parts[0].get("text", "")
-            print(f"  ⚠ API {r.status_code} (attempt {attempt+1}): {r.text[:200]}")
+            is_quota = r.status_code == 429
+            if is_quota:
+                retry_after = r.headers.get("Retry-After")
+                wait = int(retry_after) if retry_after and retry_after.isdigit() else 30 * (2 ** attempt)
+                print(f"  ⏳ Quota exceeded (attempt {attempt+1}/{max_retries}), waiting {wait}s...")
+                time.sleep(wait)
+            else:
+                print(f"  ⚠ API {r.status_code} (attempt {attempt+1}): {r.text[:200]}")
+                time.sleep(2 ** attempt)
         except Exception as e:
             # Never print `e` directly — it may contain the URL (which has ?key=...)
             print(f"  ⚠ Request error (attempt {attempt+1}): {type(e).__name__}")
-        time.sleep(2 ** attempt)
+            time.sleep(2 ** attempt)
 
     return None
 
