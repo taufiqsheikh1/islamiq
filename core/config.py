@@ -57,7 +57,7 @@ def project_dir(name: str) -> Path:
 
 
 def _validate(cfg: dict):
-    required = ["projects_path", "resolution", "llm", "tts", "image_gen", "render"]
+    required = ["projects_path", "resolution", "tts", "image_gen", "render"]
     missing = [k for k in required if k not in cfg]
     if missing:
         raise ValueError(f"config.json missing keys: {missing}")

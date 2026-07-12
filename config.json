@@ -2,12 +2,6 @@
   "projects_path": "./projects",
   "resolution": { "width": 1920, "height": 1080 },
   "framerate": 30,
-  "llm": {
-    "model_plan": "gemini-3.1-flash-lite",
-    "model_design": "gemini-3.1-flash-lite",
-    "timeout": 60,
-    "retries": 3
-  },
   "tts": {
     "voice_id": "e7LctFRuXkisNd5Wrsyn",
     "model_id": "eleven_v3",

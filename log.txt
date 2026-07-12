@@ -1,55 +1,127 @@
-Your diagnosis is spot on. The reason your current images feel "empty" is that the AI model (LLM) is treating your request as a *summary* rather than a *compositional instruction*. When you give an AI a simple prompt like "A mosque at sunset," it naturally defaults to a safe, centered, minimalist composition.
-To move from "generic stock art" to "museum-quality educational storytelling"—like the depth seen in **1000142782.png** (with its integration of icons, text, and environmental storytelling) and **1000142784.png** (which balances calendars, action, and symbolism)—you need to change the **instruction architecture** in your pipeline.
-Here is the plan to transform your image generation.
-### The Plan: Architecting the Prompt
-Your pipeline relies on the imager stage. Currently, the LLM is likely just taking the slide text and outputting a single prompt. We will force it to "Think" before it "Draws."
-#### Step 1: Force "Chain-of-Thought" in your LLM prompt
-Modify prompts/imager_expand.txt. Instead of asking for a prompt, instruct the LLM to output a **Scene Specification** block first, followed by the final image prompt. This forces the model to fill in the "layers" (Background, Midground, Foreground) before it generates the final string.
-#### Step 2: Implement "Constraint-Based" Prompting
-The model needs to be told exactly what *not* to do (e.g., "no empty skies," "no centered portraits").
-#### Step 3: Define "Educational Density"
-We will explicitly tell the model to prioritize "Visual Literacy" (objects, tools, clothing, architecture) over "Aesthetic Minimalism."
-### Implementation: The New imager_expand.txt
-Replace the content of prompts/imager_expand.txt with this structured template. This ensures the model creates an "information-rich" canvas every time.
-```markdown
-You are an expert director for an educational documentary. Your goal is to generate an image prompt that is dense, visually rich, and tells a story, similar to high-quality historical infographics.
 
-### INSTRUCTIONS:
-1. First, analyze the provided slide narration and context.
-2. Generate a "Scene Specification" using the template below.
-3. Finally, generate the "Final Image Prompt" using the details from your specification.
+An efficient, production-grade refactoring blueprint must focus on separation of concerns. The single biggest design mistake in AI video generation is letting the video-rendering pipeline dictating how the AI thinks, or vice versa.
+To make this highly efficient to develop, we split your project into three decoupled software domains:
 
-### SCENE SPECIFICATION TEMPLATE:
-- **Main Subject:** (What is the primary focus?)
-- **Setting & Era:** (Historical context, location, time of day)
-- **Foreground (Micro):** (Small, tactile details: objects, books, tools, hands, textures)
-- **Midground (Narrative):** (The main action or interaction)
-- **Background (Macro):** (Atmospheric depth: architecture, landscapes, celestial elements, or secondary story-telling)
-- **Symbolic Elements:** (Icons, light, or items that reinforce the educational theme)
-- **Visual Style:** (Museum-quality educational illustration, rich textures, cinematic lighting)
+   1. The Brain (Python): Handles LLMs, Pydantic data schemas, text handling, and SRT calculations. It has zero knowledge of how a video is made.
+   2. The Store (Disk File System): A completely standardized file structure that acts as the single source of truth and communication bridge between Python and Node.
+   3. The Muscle (Remotion/React/GSAP): Handles web-based motion graphics, multi-core rendering, and video compositing. It has zero knowledge of why a scene exists; it just renders the blueprints it is given.
 
-### RULES FOR THE FINAL PROMPT:
-- FILL SPACE: Never leave large empty walls, floors, or skies. If there is a void, fill it with architectural detail, foliage, decorative patterns, or historical objects.
-- LAYERED STORYTELLING: Ensure the foreground, midground, and background all contain distinct, relevant details (e.g., if it is a scene of worship, show the mosque structure in the back, people praying in the mid, and a Quran or prayer beads in the front).
-- AVOID: Minimalist compositions, centered portraits with nothing else, generic AI-style flat backgrounds, empty space.
-- CINEMATIC DEPTH: Use volumetric light and dramatic perspectives to create depth.
-- STYLE: Combine "museum-quality historical illustration" with "modern, clean infographic clarity."
+Here is the complete architectural design and structural blueprint for your transformed system.
+------------------------------
+## 1. The Complete Blueprint File System Layout
+This directory structure explicitly integrates your project workspace (projects/<name>/), separating your core framework code from generated video data assets.
 
-### OUTPUT FORMAT:
-[SCENE SPECIFICATION]
-... (Your analysis here) ...
+islamiq/                           # THE CORE APPLICATION ENGINE
+├── run.py                         # Unified CLI Orchestrator (Coordinates Phase 1-4)
+├── config.json                    # Resolution, FPS, models, and template settings
+├── secrets.json                   # API Keys (Gemini, ElevenLabs)
+│
+├── core/                          # Python Engine Core Modules
+│   ├── srt_processor.py           # Reconstructs character/sentence maps with absolute timestamps
+│   ├── fractal_engine.py          # Handles recursive tree logic and context window isolation
+│   └── gemini_client.py           # Wraps Gemini API using Pydantic structured output models
+│
+├── pipeline/                      # Sequential Phase Managers
+│   ├── phase1_divide.py           # Script breakdown & Fractal Tree generator
+│   ├── phase2_plan.py             # Modality mapper & visual composition designer
+│   ├── phase3_create.py           # Triggers image APIs & local text generation
+│   └── phase4_render.py           # Spawns Remotion parallel compilation subprocess
+│
+├── render-engine/                 # THE VISUAL MUSCLE (Isolated Node.js Project)
+│   ├── package.json               # Dependencies: remotion, @remotion/cli, gsap, typescript
+│   ├── remotion.config.ts         # High-concurrency CPU/GPU caching settings
+│   └── src/
+│       ├── Root.tsx               # Defines composition configurations (1080p, 30FPS)
+│       ├── MainComposition.tsx    # Loops over scenes and builds the multilayered visual stack
+│       └── templates/             # Reusable HTML/CSS/GSAP Motion Graphics
+│           ├── KineticText.tsx    # Fluid Bengali typography overlay
+│           ├── ScrollingWeb.tsx   # Future Web-scrolling animation submodality
+│           └── StaticScene.tsx    # Straight fast-pass image layer
+│
+└── projects/                      # DATA LAYER (Git-ignored Workspace)
+    └── sample-episode/            # Individual Project Folder Container
+        ├── script.txt             # INPUT: Plain text Bengali script
+        ├── audio.mp3              # GENERATED: Full compiled voice track
+        ├── word_map.srt           # GENERATED: Raw word/character timestamp map
+        ├── sentence_map.json      # GENERATED: Reconstructed sentence blocks with timing bounds
+        │
+        ├── design_tree.json       # ARTIFACT: The raw fractal tree (For system debugging)
+        ├── production_plan.json   # BRIDGE: Flattened timeline blueprint read by Remotion
+        │
+        └── assets/                # Generated visual fragments
+            ├── scene_0_base.png   # AI Generated static image layer
+            ├── scene_2_base.png  
+            └── output.mp4         # THE FINAL COMPILED VIDEO OUTPUT
 
-[FINAL IMAGE PROMPT]
-(The final, dense, descriptive paragraph used for the generator)
+------------------------------
+## 2. End-to-End Architectural Workflow Explained
+Here is how data flows sequentially through your application under the "Divide, Plan, Create, Render" workflow.
 
-```
-### Why this will fix your issues
- 1. **Complexity without Clutter:** By forcing the model to define **Foreground**, **Midground**, and **Background** separately, you ensure that the image feels "layered" (like in **1000142785.png** where the family scene is deeply connected to the home environment).
- 2. **Educational Weight:** By explicitly asking for "historical artifacts" and "symbolic elements," you push the AI to include items like books, scrolls, or tools, which matches the visual language of **1000142782.png** (which successfully incorporates icons and text-supporting imagery).
- 3. **Consistency:** The "Scene Specification" step acts as a guardrail. If the LLM doesn't have a plan for the "Background," the prompt for the image generator will be weak. This ensures every slide is as dense as the next.
-### Advice for Visual Consistency
-Looking at your references, you have two types of slides:
- * **Narrative/Emotional Scenes:** Like **1000142785.png** (Family prayer). For these, in your imager_expand.txt instruction, add: *"Keep the human elements warm and relatable, but surround them with historically authentic, rich environmental detail."*
- * **Informational/Theological Slides:** Like **1000142787.png** or **1000142784.png**. For these, add: *"Ensure the image provides a conceptual visual metaphor (like scales or landscapes) to support the textual content, avoiding literalism."*
-By splitting your prompt logic into this "Think-then-Draw" architecture, you should see an immediate increase in the density and "educational value" of the slides generated by your islamiq pipeline.
-Would you like me to refine the prompt logic for a specific type of slide (e.g., one that focuses purely on complex Quranic verses) to ensure it handles that specific density well?
+ [script.txt] ➔ [TTS Step] ➔ [audio.mp3 + word_map.srt]
+                                       │
+                                       ▼
+  PHASE 1: DIVIDE ──────────► [sentence_map.json] ──► Recursive Fractal Tree Evaluation
+                                                               │
+                                                               ▼
+  PHASE 2: PLAN   ──────────► Modality & Layer Blueprint ➔ [production_plan.json]
+                                                               │
+                                                               ▼
+  PHASE 3: CREATE ──────────► Run Parallel API Calls ➔ Fetch Images ➔ [assets/*.png]
+                                                               │
+                                                               ▼
+  PHASE 4: RENDER ──────────► Subprocess Handoff ➔ Remotion Parallel Core Compositing ➔ [output.mp4]
+
+## Phase 1: Divide (The Fractal Structural Mapping)
+
+* The Goal: Calculate exactly where visual changes are mathematically required based on spoken narrative weight, completely protecting the LLM from token bloating.
+* How it works:
+1. The engine reads word_map.srt and groups words into sentence objects based on Bengali punctuation marks. It writes sentence_map.json, mapping each sentence to precise millisecond boundaries.
+   2. The system analyzes the entire text script once to create a Global Director Note (a 2-sentence summary of the theme and pacing).
+   3. The fractal_engine.py boots a recursive function. It wraps the entire script into a single "Root Node".
+   4. It passes a localized payload to Gemini: The Global Director Note + The current segment text. Using Pydantic Structured Outputs, it asks: "Does this segment feature a dense shift in topic, lists, or dramatic speech requiring rapid visual shifts? If yes, return an array of sentence index split-points."
+   5. If Gemini returns a split, the node spawns child nodes containing the sliced subsets of sentence_map.json. The function calls itself recursively on these children.
+   6. The Circuit Breaker: If a sub-segment is shorter than 2000 milliseconds (2 seconds) or the tree depth exceeds 4 levels, recursion hits a hard stop. This yields an immutable map of chronological timeline segments tailored to speech activity.
+
+## Phase 2: Plan (The Modality Layout Design)
+
+* The Goal: Transform structural timeline nodes into an absolute visual production blueprint.
+* How it works:
+1. The code takes the deeply nested fractal tree and flattens it chronologically into a sequence of absolute time-stamped windows.
+   2. It iterates through these segments. For each window, it prompts Gemini with Sibling Awareness Context ("The visual style of the scene immediately before this was X. The spoken text now is Y. How should we smoothly transition or display this?").
+   3. Gemini outputs a structured JSON entry defining:
+   * Modality: STATIC_IMAGE or HYBRID_HTML.
+      * Asset Prompts: The precise aesthetic description for the image generator (excluding text text decisions).
+      * Motion Blueprint: The specific HTML template identifier (e.g., KineticText) along with the specific text arrays/strings that need to animate onto the canvas.
+   4. This flat roadmap is written to disk as production_plan.json. This file represents the absolute contract between Python and Remotion. [1]
+
+## Phase 3: Create (Asset Acquisition)
+
+* The Goal: Generate all raw, static content blocks asynchronously so the rendering layer has instant local access to them.
+* How it works:
+1. phase3_create.py reads production_plan.json. It identifies every segment requiring a static background layer.
+   2. It runs a multi-threaded execution pool making parallel batch calls to your image generation APIs (Pollinations/Nano Banana).
+   3. Generated assets are saved to disk using a strict indexing format: projects/<name>/assets/scene_<id>_base.png.
+   4. If an external API breaks or times out, the Python script triggers an isolated retry for that specific scene index without crashing or restarting the wider timeline generation loop.
+
+## Phase 4: Render (The Parallel Hybrid Compositor)
+
+* The Goal: Flatten layers, calculate animations, and assemble the final high-definition MP4 block using hardware-accelerated processing.
+* How it works:
+1. phase4_render.py executes a Node.js shell command invoking Remotion’s command-line interface. It passes the path of production_plan.json directly into Remotion via runtime environment props.
+   2. Remotion maps the global audio.mp3 track across the master timeline.
+   3. Remotion iterates through the JSON scene objects. For each entry, it sets a localized frame boundary (from and durationInFrames) based on the millisecond values calculated by Python.
+   4. Inside each time sequence, Remotion mounts layers natively:
+   * Layer 1 (The Base): Loads the pre-generated PNG asset instantly from disk.
+      * Layer 2 (The Motion HTML): If marked HYBRID_HTML, Remotion instantiates the requested template component. The component utilizes GSAP timelines tied directly to Remotion’s frame-clock. As Remotion steps forward, GSAP renders fluid text entries, glowing effects, and layouts over the image.
+   5. Remotion splits the master composition across every available core of your processor. It renders separate chunks of the video concurrently inside headless browser workers, extracts raw frame buffers, and streams them into an internal FFmpeg pipeline to compile the clean, fully-rendered video output.
+
+------------------------------
+## 3. High-Efficiency Integration Strategy
+To ensure this refactor is fast and straightforward for your open-code agent to execute, you should build and test in this precise order:
+
+   1. Build the Bridge first: Manually write a simple mockup of production_plan.json containing just two scenes (one static image, one with a simple text-overlay prompt).
+   2. Train the Muscle: Have your agent build the render-engine/ folder using Remotion. Ensure it can read your mock JSON file and output a clean video locally. This establishes your rendering baseline.
+   3. Write the Brain's Core: Write srt_processor.py to ensure you can group word timestamps into distinct sentence structures perfectly without text anomalies.
+   4. Wire the Intelligence: Implement the recursive loop in fractal_engine.py using Pydantic schemas. Match its outputs to the structure of your working rendering baseline.
+
+By handling development this way, you decouple visual creation from language processing. You can upgrade templates in React or tweak LLM split prompts in Python entirely independently without breaking your application pipeline.
