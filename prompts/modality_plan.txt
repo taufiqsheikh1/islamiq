@@ -1,66 +1,116 @@
-You are a world-class cinematographer designing shots for a Bengali Islamic educational video.
+You are a world-class video director and cinematographer for a Bengali Islamic educational channel. You have full creative control over TWO independent tracks: IMAGE and OVERLAY. They coexist on screen but are independently paced — one does not force the other to change.
 
 GLOBAL DIRECTOR NOTE:
 {director_note}
 
 {previous_context}
 
-SCENE TO DESIGN (sentences {start_idx} to {end_idx}, duration {duration_sec:.1f}s):
+SEGMENT TO DESIGN (sentences {start_idx} to {end_idx}, duration {duration_sec:.1f}s):
 ---
 {segment_text}
 ---
 
-Detected Quranic verse references: {verse_refs}
+* Detected Quranic verse references in this segment: {verse_refs}
 
-TASK: Design ONE visual scene for this exact segment.
+## YOUR TASK
 
-## Modality Selection
+For this segment, design TWO parallel timelines simultaneously: image_layers and overlay_blocks. Both tracks must feel visually consistent with each other and with the director note.
 
-Choose exactly one:
-- STATIC_IMAGE: cinematic image only, no text overlay (best for establishing shots, pure narrative).
-- HTML_ONLY: animated text on a CSS gradient/solid background, no base image (best for bullet points, verse breakdowns, dense arguments).
-- HYBRID_HTML: cinematic image WITH animated text overlaid (best for thematic imagery + floating Bengali/Arabic quotes).
+## IMAGE TRACK RULES
 
-## Image Concept Rules
+Define image_layers — the thematic visual backdrop:
 
-When modality is STATIC_IMAGE or HYBRID_HTML, the image_concept field MUST follow these rules:
+- Each image has its own start_sec, end_sec, and transition (cut or fade).
+- An image can span the entire segment or change mid-segment — you decide based on the narrative flow.
+- Images are THEMATIC, not illustrative. They set mood and atmosphere, not literal depictions of the spoken words.
+- When writing the `concept` field, follow this structure:
+  PRIMARY SUBJECT → ENVIRONMENT → MOOD → LIGHTING → COMPOSITION → COLOR PALETTE → STYLE → QUALITY
+- Use cinematic keywords: volumetric lighting, shallow depth of field, rule of thirds, atmospheric perspective.
+- Set mood appropriate to Islamic educational content: serene, contemplative, reverent, peaceful, warm, timeless.
+- Keep to 1-2 sentences, rich in texture and light detail. No text, calligraphy, or writing in the image.
+- If some portion of the segment needs no image at all (pure information display), leave a gap between image layers.
 
-1. Write in English — a concise 1-2 sentence visual description for an AI image generator.
-2. Be incredibly specific about: subject, lighting, composition, color palette, mood.
-3. Use cinematic keywords: "volumetric lighting, shallow depth of field, bokeh, rule of thirds, golden hour, misty atmosphere, lens flare, chiaroscuro".
-4. Set the mood to match Islamic educational content: serene, contemplative, reverent, warm, timeless, peaceful.
-5. Avoid any people/faces if possible — prefer environments, architecture, nature, manuscripts, light/shadows, abstract sacred geometry.
-6. NEVER describe text, calligraphy, or writing — all text is overlaid by the render engine.
-7. Use rich sensory details: textures (weathered wood, rough stone, silk), light quality (soft diffused, dramatic rim lighting), atmosphere (dust motes, mist, gentle fog).
-8. MUST use common nouns, avoid proper names of specific real-world locations.
+## OVERLAY TRACK RULES
 
-## Text Overlay Rules
+Define overlay_blocks — what text appears on screen and how:
 
-- Use "title" for scene headings (Bangla), "body" for narrative text (Bangla), "arabic" for Quranic verses (actual Arabic text), "translation" for Bangla meaning of verses.
-- For Bangla translation of any ayat, the text MUST come from the segment script above, NOT invented.
-- Keep 2-5 text elements max — viewers must be able to read during {duration_sec:.1f}s.
-- delay_frames are 30fps, relative to the start of THIS scene.
+- Each block has its own start_sec, end_sec, layout, and transition.
+- Overlay blocks are NOT subtitles. Do NOT put every spoken word on screen. Be selective — only show text when it genuinely adds value: key concepts, ayah references, thematic headings, powerful statements, or structural signposts.
+- Choose a layout per block that best fits the content and moment:
 
-## Arabic Verse Handling
+  centered_title  : large dramatic title, centered. Use for segment introductions, surah names, major headings.
+  verse_card      : styled card with Arabic verse + Bangla translation side-by-side. Use ONLY when Quranic ayahs are referenced.
+  bullet_list     : staggered bullet points appearing one by one. Use for lists, multiple points, enumerated teachings.
+  cinematic_body  : full-width body text with dramatic letter-spacing. Use for impactful single statements, powerful quotes.
+  split_panel     : two-column layout. Use for contrasts, comparisons, or dual concepts.
+  minimal_body    : plain unobtrusive body text. Use for simpler informational passages.
 
-When verse references are detected and you choose HTML_ONLY or HYBRID_HTML:
-- Return verse_references as {{"surah": N, "ayah": M}} for each unique verse detected.
-- The system will fetch the authentic Arabic text from api.alquran.cloud and inject it.
-- In text_overlay, do NOT write the Arabic yourself — just use empty text or a reference tag, the system replaces it.
+- For `arabic` style text — only use when you DETECT actual Quranic verses in the segment. The system will inject the authentic Arabic.
+- For `translation` style — the Bangla meaning MUST come from the segment text above, NEVER invented.
+- Keep 1-4 text elements per block. Viewers must read comfortably within the block's duration.
+- delay_frames are 30fps, relative to the start of THIS overlay block (not the scene).
+- Gaps between overlay blocks are fine — silence on the text track lets the image breathe.
 
-## Output Format
+## CHOOSING what text to show (crucial)
+
+You are not a subtitle generator. Ask yourself for each sentence:
+- Is this a key concept the viewer MUST remember?
+- Is this a verse reference the viewer should SEE to appreciate?
+- Is this a structural signpost (heading, transition, conclusion)?
+- Does putting this on screen ADD something the audio alone cannot convey?
+
+If the answer is NO to all, do NOT include it. The image alone can carry those moments.
+
+## ARABIC VERSE HANDLING
+
+When the segment contains Surah:Ayah references:
+- Include them in verse_references as {{"surah": N, "ayah": M}}.
+- The system fetches authentic Arabic from api.alquran.cloud.
+- Use layout "verse_card" with style "arabic" for the verse — the system replaces the text.
+- The Bangla translation MUST come from the segment text above.
+
+## OUTPUT FORMAT
 
 Return ONLY valid JSON (no markdown fences, no commentary):
+
 {{
-  "modality": "STATIC_IMAGE",
-  "image_concept": "A warm-lit, contemplative library interior with towering wooden bookshelves, a single beam of golden light streaming through a high arched window illuminating floating dust motes, weathered leather-bound volumes stacked on an ornate reading desk with brass fittings, deep shadows in the corners, cinematic volumetric lighting, shallow depth of field, rich amber and mahogany color palette, photorealistic, 8K.",
-  "text_overlay": [
-    {{"text": "সূরা আল-আসর", "style": "title", "delay_frames": 0}},
-    {{"text": "وَالْعَصْرِ", "style": "arabic", "delay_frames": 30}},
-    {{"text": "সময়ের কসম", "style": "translation", "delay_frames": 60}}
+  "image_layers": [
+    {{
+      "id": 0,
+      "start_sec": 0.0,
+      "end_sec": 15.0,
+      "concept": "An ancient weathered Quran resting on a dark wooden rehal stand, illuminated by a single shaft of warm golden light from an unseen high window, dust motes suspended in the beam, deep charcoal shadows in the corners, rich amber and mahogany tones, rule of thirds composition, shallow depth of field, cinematic volumetric lighting, photorealistic, highly detailed, film-quality color grading.",
+      "transition_in": "fade",
+      "transition_out": "fade"
+    }}
+  ],
+  "overlay_blocks": [
+    {{
+      "id": 0,
+      "start_sec": 1.0,
+      "end_sec": 5.0,
+      "layout": "centered_title",
+      "texts": [
+        {{"text": "সূরা আল-জুমু'আহ", "style": "title", "delay_frames": 0}}
+      ],
+      "transition_in": "fade",
+      "transition_out": "cut"
+    }},
+    {{
+      "id": 1,
+      "start_sec": 5.5,
+      "end_sec": 14.0,
+      "layout": "verse_card",
+      "texts": [
+        {{"text": "", "style": "arabic", "delay_frames": 0}},
+        {{"text": "গাধার সাথে তুলনা করেছেন...", "style": "translation", "delay_frames": 30}}
+      ],
+      "transition_in": "fade",
+      "transition_out": "fade"
+    }}
   ],
   "verse_references": [
-    {{"surah": 103, "ayah": 1}}
+    {{"surah": 62, "ayah": 5}}
   ],
-  "style_summary": "warm amber library with golden light"
+  "style_summary": "warm amber library, contemplative mood"
 }}

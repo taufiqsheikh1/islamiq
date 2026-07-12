@@ -4,7 +4,7 @@ Input:  projects/<name>/production_plan.json
 Output: projects/<name>/assets/scene_<id>_base.png
 """
 from __future__ import annotations
-import json
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
@@ -12,27 +12,31 @@ from core import config, image_gen
 from schemas.production import ProductionPlan
 
 
+def _id_counter() -> Iterator[int]:
+    i = 0
+    while True:
+        yield i
+        i += 1
+
+
 def _generate_one(scene_id: int, concept: str, out_path: Path,
                   aspect_ratio: str | None, retries: int) -> tuple[int, bool]:
-    """Generate a single scene image with retries."""
     cfg = config.load()["image_gen"]
     provider = cfg.get("provider", "placeholder")
 
-    for attempt in range(retries):
+    for attempt in range(1, retries + 1):
         if image_gen.generate(concept, out_path, aspect_ratio=aspect_ratio):
             return scene_id, True
-        print(f"  ⚠ Scene {scene_id} image failed (attempt {attempt + 1}/{retries})")
+        print(f"  ⚠ Image {scene_id} failed (attempt {attempt}/{retries})")
 
-    # Final fallback: placeholder so rendering can still proceed.
     if provider != "placeholder":
-        print(f"  🖼️  Falling back to placeholder for scene {scene_id}")
+        print(f"  🖼️  Falling back to placeholder for image {scene_id}")
         if image_gen.generate_placeholder(concept, out_path):
             return scene_id, True
     return scene_id, False
 
 
-def run(project: str, *, max_workers: int = 3) -> list[Path]:
-    """Generate all base images required by the production plan."""
+def run(project: str, *, max_workers: int = 1) -> list[Path]:
     proj = config.project_dir(project)
     plan_path = proj / "production_plan.json"
     if not plan_path.exists():
@@ -47,18 +51,17 @@ def run(project: str, *, max_workers: int = 3) -> list[Path]:
     retries = cfg.get("image_gen", {}).get("retries", 2)
 
     tasks = []
-    for scene in plan.scenes:
-        if scene.modality in ("STATIC_IMAGE", "HYBRID_HTML") and scene.image_concept:
-            out_path = assets_dir / f"scene_{scene.id}_base.png"
-            if scene.base_image and not Path(scene.base_image).is_absolute():
-                out_path = proj / scene.base_image
-            tasks.append((scene.id, scene.image_concept, out_path))
+    for img in plan.image_layers:
+        if not img.concept:
+            continue
+        out_path = assets_dir / f"scene_{img.id}_base.png"
+        tasks.append((img.id, img.concept, out_path))
 
     if not tasks:
-        print("  🖼️  No base images required.")
+        print("  🖼️  No images required.")
         return []
 
-    print(f"  🖼️  Generating {len(tasks)} base image(s) (max_workers={max_workers})...")
+    print(f"  🖼️  Generating {len(tasks)} image(s) (max_workers={max_workers})...")
     generated: list[Path] = []
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         futures = {
@@ -71,13 +74,23 @@ def run(project: str, *, max_workers: int = 3) -> list[Path]:
                 _, ok = future.result()
                 if ok:
                     generated.append(out)
-                    print(f"  ✓ Scene {sid} image → {out.name}")
+                    print(f"  ✓ Image {sid} -> {out.name}")
                 else:
-                    print(f"  ✗ Scene {sid} image failed after retries")
+                    print(f"  ✗ Image {sid} failed after retries")
             except Exception as e:
-                print(f"  ✗ Scene {sid} image error: {type(e).__name__}")
+                print(f"  ✗ Image {sid} error: {type(e).__name__}")
 
-    print(f"  ✓ {len(generated)}/{len(tasks)} base image(s) ready")
+    # Update plan with generated paths
+    img_paths = {img.id: f"assets/scene_{img.id}_base.png" for img in plan.image_layers}
+    plan_data = plan.model_dump()
+    for img_data in plan_data["image_layers"]:
+        img_data["path"] = img_paths.get(img_data["id"])
+    plan_path.write_text(
+        __import__("json").dumps(plan_data, indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    print(f"  ✓ {len(generated)}/{len(tasks)} image(s) ready")
     return generated
 
 

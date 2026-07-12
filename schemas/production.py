@@ -1,7 +1,7 @@
 """schemas/production.py — bridge schema handed to the Remotion render engine.
 
-This is the single source of truth for the final video timeline. Python writes
-it; Node/Remotion reads it and renders frames.
+Image layers and overlay blocks are decoupled independent tracks.
+The timeline is constructed from two parallel sequences composited together.
 """
 from __future__ import annotations
 from typing import Literal
@@ -11,17 +11,42 @@ from pydantic import BaseModel, Field
 Modality = Literal["STATIC_IMAGE", "HTML_ONLY", "HYBRID_HTML"]
 TextStyle = Literal["title", "body", "arabic", "translation", "bullet"]
 AnimationType = Literal["fadeIn", "slideUp", "slideDown", "scaleIn", "typewriter"]
+TransitionType = Literal["cut", "fade"]
+LayoutName = Literal[
+    "centered_title",
+    "verse_card",
+    "bullet_list",
+    "cinematic_body",
+    "split_panel",
+    "minimal_body",
+]
+
+
+class TransitionSpec(BaseModel):
+    type: TransitionType = "fade"
+    frames: int = 15
+
+
+class ImageLayer(BaseModel):
+    """One image on the timeline. Independent of overlays."""
+    id: int
+    start_frame: int
+    duration_frames: int
+    start_sec: float
+    end_sec: float
+    concept: str
+    path: str | None = None
+    transition_in: TransitionSpec = Field(default_factory=TransitionSpec)
+    transition_out: TransitionSpec = Field(default_factory=TransitionSpec)
 
 
 class MotionText(BaseModel):
-    """A single text element that appears on screen."""
     text: str
     style: TextStyle = "body"
     delay_frames: int = 0
 
 
 class Animation(BaseModel):
-    """A GSAP-style animation applied to a text element or scene layer."""
     target_index: int = 0
     type: AnimationType = "fadeIn"
     start_frame_from_scene_start: int = 0
@@ -30,25 +55,20 @@ class Animation(BaseModel):
     to_y: int | None = None
 
 
-class MotionBlueprint(BaseModel):
-    """Everything Remotion needs to render the motion layer of one scene."""
-    template: Literal["KineticText", "StaticScene", "HtmlOnly"]
+class OverlayBlock(BaseModel):
+    """One overlay block on the timeline. Independent of images."""
+    id: int
+    start_frame: int
+    duration_frames: int
+    start_sec: float
+    end_sec: float
+    layout: LayoutName = "minimal_body"
     texts: list[MotionText] = Field(default_factory=list)
     animations: list[Animation] = Field(default_factory=list)
     background_css: str | None = None
-
-
-class SceneEntry(BaseModel):
-    """One visual scene on the master timeline."""
-    id: int
-    modality: Modality
-    start_sec: float
-    end_sec: float
-    start_frame: int
-    duration_frames: int
-    base_image: str | None = None
-    image_concept: str | None = None
-    motion: MotionBlueprint | None = None
+    transition_in: TransitionSpec = Field(default_factory=TransitionSpec)
+    transition_out: TransitionSpec = Field(default_factory=TransitionSpec)
+    style_summary: str = ""
 
 
 class ProductionMeta(BaseModel):
@@ -59,7 +79,7 @@ class ProductionMeta(BaseModel):
 
 
 class ProductionPlan(BaseModel):
-    """Complete blueprint for the Remotion renderer."""
     meta: ProductionMeta
-    scenes: list[SceneEntry]
+    image_layers: list[ImageLayer] = Field(default_factory=list)
+    overlay_blocks: list[OverlayBlock] = Field(default_factory=list)
     director_note: str

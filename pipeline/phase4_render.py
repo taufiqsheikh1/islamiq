@@ -34,17 +34,17 @@ def run(project: str, *, concurrency: int | None = None) -> Path:
     if audio_src.exists():
         shutil.copy2(audio_src, audio_dst)
 
-    # Load plan and copy assets, rewriting paths to staticFile-friendly names.
+    # Load plan and copy image assets, rewriting paths to staticFile-friendly names.
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
-    for scene in plan["scenes"]:
-        if scene.get("base_image"):
-            src = proj / scene["base_image"]
+    for img in plan.get("image_layers", []):
+        if img.get("path"):
+            src = proj / img["path"]
             if src.exists():
-                dst_name = f"scene_{scene['id']}_base.png"
+                dst_name = f"scene_{img['id']}_base.png"
                 shutil.copy2(src, public_dir / dst_name)
-                scene["base_image"] = dst_name
+                img["path"] = dst_name
             else:
-                scene["base_image"] = None
+                img["path"] = None
 
     # Use staticFile-compatible path for audio.
     plan["meta"]["audio_path"] = "audio.mp3"

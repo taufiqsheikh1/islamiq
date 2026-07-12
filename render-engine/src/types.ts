@@ -9,28 +9,48 @@ export interface Animation {
   type: "fadeIn" | "slideUp" | "slideDown" | "scaleIn" | "typewriter";
   start_frame_from_scene_start: number;
   duration_frames: number;
-  from_y?: number;
-  to_y?: number;
+  from_y?: number | null;
+  to_y?: number | null;
 }
 
-export interface MotionBlueprint {
-  template: "KineticText" | "StaticScene" | "HtmlOnly";
+export interface TransitionSpec {
+  type: "cut" | "fade";
+  frames: number;
+}
+
+export interface ImageLayer {
+  id: number;
+  start_frame: number;
+  duration_frames: number;
+  start_sec: number;
+  end_sec: number;
+  concept: string;
+  path?: string | null;
+  transition_in: TransitionSpec;
+  transition_out: TransitionSpec;
+}
+
+export type LayoutName =
+  | "centered_title"
+  | "verse_card"
+  | "bullet_list"
+  | "cinematic_body"
+  | "split_panel"
+  | "minimal_body";
+
+export interface OverlayBlock {
+  id: number;
+  start_frame: number;
+  duration_frames: number;
+  start_sec: number;
+  end_sec: number;
+  layout: LayoutName;
   texts: MotionText[];
   animations: Animation[];
   background_css?: string | null;
-  style_summary?: string;
-}
-
-export interface SceneEntry {
-  id: number;
-  modality: "STATIC_IMAGE" | "HTML_ONLY" | "HYBRID_HTML";
-  start_sec: number;
-  end_sec: number;
-  start_frame: number;
-  duration_frames: number;
-  base_image?: string | null;
-  image_concept?: string | null;
-  motion?: MotionBlueprint | null;
+  transition_in: TransitionSpec;
+  transition_out: TransitionSpec;
+  style_summary: string;
 }
 
 export interface ProductionMeta {
@@ -42,7 +62,8 @@ export interface ProductionMeta {
 
 export interface ProductionPlan {
   meta: ProductionMeta;
-  scenes: SceneEntry[];
+  image_layers: ImageLayer[];
+  overlay_blocks: OverlayBlock[];
   director_note: string;
 }
 
