@@ -3,6 +3,8 @@ You are a world-class video director and cinematographer for a Bengali Islamic e
 GLOBAL DIRECTOR NOTE:
 {director_note}
 
+{inherited_context}
+
 {previous_context}
 
 SEGMENT TO DESIGN (sentences {start_idx} to {end_idx}, duration {duration_sec:.1f}s):
@@ -10,11 +12,14 @@ SEGMENT TO DESIGN (sentences {start_idx} to {end_idx}, duration {duration_sec:.1
 {segment_text}
 ---
 
+HOW SENTENCES MAP TO THE AUDIO TIMELINE (use these for overlay timing):
+{sentence_timeline}
+
 * Detected Quranic verse references in this segment: {verse_refs}
 
 ## YOUR TASK
 
-For this segment, design TWO parallel timelines simultaneously: image_layers and overlay_blocks. Both tracks must feel visually consistent with each other and with the director note.
+For this segment, design TWO parallel timelines simultaneously: image_layers and overlay_blocks. Both tracks must feel visually consistent with each other and with the director note and inherited context above.
 
 CRITICAL: Be SPARSE and DELIBERATE. Each image should last 20-60 seconds on average. Each overlay block should last 15-45 seconds on average. If you create less than 1-2 images per 30 seconds, that is CORRECT — not a mistake. The viewer needs time to absorb each visual. Rapid cuts produce a nauseating, rushed experience.
 
@@ -36,7 +41,8 @@ Define image_layers — long-lasting mood-setting backdrops:
 
 Define overlay_blocks — WHAT text, WHEN, and HOW:
 
-- Each block has its own start_sec, end_sec, layout, and transition.
+- **CRITICAL for audio sync:** Use `sentence_start` and `sentence_end` to pin each overlay block to actual spoken sentences. These are indices from the sentence timeline above (e.g., sentence_start: 5 means sentence [S5]). An overlay starts when sentence `sentence_start` begins and ends when sentence `sentence_end` ends. The system will resolve these to exact frame timestamps automatically.
+- If you need an overlay to appear at a precise moment WITHIN a sentence, use the optional `start_offset_sec` and `end_offset_sec` (relative to the sentence boundary). For example, `"sentence_start": 5, "start_offset_sec": 1.5` starts 1.5 seconds into sentence 5.
 - Overlay blocks should span 15-45 seconds. A single overlay block can cover a long passage — you can include MULTIPLE text elements with staggered animations (delay_frames) within ONE block. Do NOT create a separate block per sentence.
 - Blocks can overlap with each other (e.g., a title fades in while body text appears below it).
 - Overlay blocks are NOT subtitles. Do NOT display every spoken word. Only show text when it genuinely adds value: key concepts, ayah references, thematic headings, powerful statements, or structural signposts.
@@ -92,8 +98,8 @@ Return ONLY valid JSON (no markdown fences, no commentary):
   "overlay_blocks": [
     {{
       "id": 0,
-      "start_sec": 1.0,
-      "end_sec": 5.0,
+      "sentence_start": 5,
+      "sentence_end": 6,
       "layout": "centered_title",
       "texts": [
         {{"text": "সূরা আল-জুমু'আহ", "style": "title", "delay_frames": 0}}
@@ -103,8 +109,8 @@ Return ONLY valid JSON (no markdown fences, no commentary):
     }},
     {{
       "id": 1,
-      "start_sec": 5.5,
-      "end_sec": 14.0,
+      "sentence_start": 7,
+      "sentence_end": 10,
       "layout": "verse_card",
       "texts": [
         {{"text": "", "style": "arabic", "delay_frames": 0}},

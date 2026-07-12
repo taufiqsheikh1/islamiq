@@ -69,6 +69,10 @@ class OverlayBlock(BaseModel):
     transition_in: TransitionSpec = Field(default_factory=TransitionSpec)
     transition_out: TransitionSpec = Field(default_factory=TransitionSpec)
     style_summary: str = ""
+    sentence_start_idx: int | None = None
+    sentence_end_idx: int | None = None
+    start_offset_sec: float = 0.0
+    end_offset_sec: float = 0.0
 
 
 class ProductionMeta(BaseModel):

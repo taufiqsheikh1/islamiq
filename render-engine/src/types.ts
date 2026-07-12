@@ -51,6 +51,10 @@ export interface OverlayBlock {
   transition_in: TransitionSpec;
   transition_out: TransitionSpec;
   style_summary: string;
+  sentence_start_idx?: number | null;
+  sentence_end_idx?: number | null;
+  start_offset_sec?: number;
+  end_offset_sec?: number;
 }
 
 export interface ProductionMeta {

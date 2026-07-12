@@ -21,6 +21,9 @@ class FractalNode(BaseModel):
     depth: int = 0
     range: SentenceRange
     children: list[FractalNode] = Field(default_factory=list)
+    context_summary: str = ""
+    narrative_role: str = ""
+    inherited_context: str = ""
 
     @property
     def is_leaf(self) -> bool:
@@ -38,6 +41,21 @@ class FractalNode(BaseModel):
         for child in self.children:
             result.extend(child.leaves())
         return result
+
+    def ancestor_chain(self) -> list[FractalNode]:
+        """Return the path from root to self (inclusive).
+        Only meaningful when called on nodes that have been attached
+        to a tree that tracks parent pointers; called via tree traversal."""
+        return []  # set during tree walk
+
+    def sibling_of(self, parent: FractalNode | None) -> dict[str, int | None]:
+        """Return position info among siblings. {index, total}."""
+        if parent is None:
+            return {"index": None, "total": None}
+        for i, child in enumerate(parent.children):
+            if child.id == self.id:
+                return {"index": i + 1, "total": len(parent.children)}
+        return {"index": None, "total": None}
 
 
 class FractalTree(BaseModel):

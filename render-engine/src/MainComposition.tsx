@@ -47,7 +47,8 @@ const ImageTrack: React.FC<{ images: ImageLayer[] }> = ({ images }) => {
           opacity = easeOut(remaining / transOutFrames);
         }
 
-        const zoom = 1 + frame * 0.00015;
+        const imageLocalFrame = frame - img.start_frame;
+        const zoom = 1 + imageLocalFrame * 0.00015;
 
         return (
           <AbsoluteFill key={`img-${img.id}`}>

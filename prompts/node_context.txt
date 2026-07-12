@@ -1,0 +1,29 @@
+You are a creative director defining the visual identity for a branch of a Bengali Islamic educational video.
+
+DIRECTOR NOTE (whole video):
+{director_note}
+
+PARENT CONTEXT (the branch above this one):
+{parent_context}
+
+THIS BRANCH (depth {depth}, sentences {start_idx} to {end_idx}, duration {duration_sec:.1f}s):
+---
+{segment_text}
+---
+
+NARRATIVE POSITION:
+Is this branch an introduction, a main body argument, a Quranic reference, a story/parable, or a conclusion? How does it relate to its parent?
+
+Task: Write a concise 2-3 sentence context summary that captures:
+1. The narrative role and theme of this branch
+2. The intended visual mood, color palette, and atmosphere
+3. How this branch connects to its parent visually
+
+This summary becomes the inherited context for all children below this branch.
+
+Return ONLY valid JSON:
+{{
+  "context_summary": "2-3 sentence visual/narrative context for this branch...",
+  "narrative_role": "chapter_intro / argument_body / quranic_reference / story_parable / conclusion / transition",
+  "visual_palette": "e.g., warm amber and mahogany, cool blue twilight, soft gold and cream"
+}}

@@ -6,6 +6,7 @@ Output: projects/<name>/design_tree.json
 from __future__ import annotations
 import json
 from pathlib import Path
+from typing import Any
 
 from core import config, llm
 from schemas.sentence import SentenceMap
@@ -107,6 +108,74 @@ def _build_node(sm: SentenceMap, director_note: str, start_idx: int,
     return node
 
 
+def _propagate_context(
+    node: FractalNode,
+    sm: SentenceMap,
+    director_note: str,
+    parent_context: str,
+    parent_narrative_role: str,
+    skip_llm: bool,
+) -> str:
+    """Walk the tree top-down. For non-leaf nodes, call LLM to generate
+    design context. Accumulate context through the ancestor chain and
+    write it into each node's inherited_context field. Returns a summary
+    that children can reference."""
+    segment_text = sm.text_for_range(node.range.start_idx, node.range.end_idx)
+    duration = node.duration_sec
+
+    if node.is_leaf:
+        node.inherited_context = parent_context
+        return parent_context
+
+    if skip_llm:
+        summary = f"Branch covering sentences {node.range.start_idx}-{node.range.end_idx}"
+        role = "body"
+        node.context_summary = summary
+        node.narrative_role = role
+        node.inherited_context = parent_context
+    else:
+        prompt = _load_prompt("node_context").format(
+            director_note=director_note,
+            parent_context=parent_context or "This is the root — the entire video.",
+            depth=node.depth,
+            start_idx=node.range.start_idx,
+            end_idx=node.range.end_idx,
+            duration_sec=duration,
+            segment_text=segment_text,
+        )
+        result = llm.ask_json(prompt, temperature=0.3, max_tokens=256)
+        if isinstance(result, dict):
+            summary = result.get("context_summary", "")
+            role = result.get("narrative_role", "body")
+            node.context_summary = summary
+            node.narrative_role = role
+        else:
+            summary = ""
+            role = "body"
+            node.context_summary = summary
+            node.narrative_role = role
+
+    accumulated = parent_context
+    if node.context_summary:
+        depth_label = "Root" if node.depth == 0 else f"Branch depth {node.depth}"
+        accumulated = (
+            f"{parent_context}\n"
+            f"  [{depth_label}] {node.context_summary}"
+            if parent_context
+            else f"[{depth_label}] {node.context_summary}"
+        )
+    node.inherited_context = accumulated
+
+    child_contexts = []
+    for child in node.children:
+        child_ctx = _propagate_context(
+            child, sm, director_note, accumulated, node.narrative_role, skip_llm,
+        )
+        child_contexts.append(child_ctx)
+
+    return accumulated
+
+
 def run(project: str, *, skip_llm: bool = False) -> FractalTree:
     """Build the fractal tree for a project."""
     proj = config.project_dir(project)
@@ -125,6 +194,10 @@ def run(project: str, *, skip_llm: bool = False) -> FractalTree:
     print(f"  📐 Building fractal tree over {len(sm.sentences)} sentences...")
     counter = iter(range(1, 10000))
     root = _build_node(sm, director_note, 0, len(sm.sentences) - 1, 0, counter)
+
+    print(f"  🌳 Propagating design context through tree...")
+    _propagate_context(root, sm, director_note, "", "", skip_llm)
+
     tree = FractalTree(root=root, director_note=director_note)
 
     # Write debug artifact.

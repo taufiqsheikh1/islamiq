@@ -94,16 +94,47 @@ def fetch_arabic_ayah(surah: int, ayah: int) -> str | None:
     return None
 
 
-def _build_previous_context(prev_summary: str | None) -> str:
-    if not prev_summary:
-        return "This is the first segment. No previous visual context."
-    return f"Previous segment visual style: {prev_summary}. Ensure visual continuity."
+def _build_previous_context(
+    prev_summary: str | None,
+    inherited_context: str,
+    narrative_role: str,
+    sibling_info: dict,
+) -> str:
+    inherited_block = (
+        f"NARRATIVE ARC (ancestor chain):\n{inherited_context}\n"
+        if inherited_context
+        else "This is the root segment. No ancestor context.\n"
+    )
+    role_block = f"NARRATIVE ROLE: {narrative_role}" if narrative_role else ""
+    idx = sibling_info.get("index")
+    total = sibling_info.get("total")
+    position_block = (
+        f"POSITION IN BRANCH: Segment {idx} of {total}."
+        if idx is not None and total is not None
+        else ""
+    )
+    prev_block = (
+        f"PREVIOUS SEGMENT STYLE: {prev_summary}. Ensure visual continuity with this."
+        if prev_summary
+        else "This is the first segment of this branch. No prior visual to match."
+    )
+    return "\n".join(
+        b for b in [inherited_block, role_block, position_block, prev_block] if b
+    )
 
 
 def _format_verse_refs(refs: list[dict[str, int]]) -> str:
     if not refs:
         return "none"
     return ", ".join(f"{r['surah']}:{r['ayah']}" for r in refs)
+
+
+def _format_sentence_timeline(sm: SentenceMap, start_idx: int, end_idx: int) -> str:
+    lines = []
+    for i in range(start_idx, end_idx + 1):
+        s = sm.sentences[i]
+        lines.append(f"[S{i} | {s.start_sec:.1f}s-{s.end_sec:.1f}s] {s.text}")
+    return "\n".join(lines)
 
 
 def _sec_to_frames(sec: float, fps: int) -> int:
@@ -115,14 +146,16 @@ def _inject_arabic_and_compute_frames(
     segment_start_sec: float,
     fps: int,
     segment_text: str,
+    sm: SentenceMap,
+    seg_start_idx: int,
+    seg_end_idx: int,
 ) -> tuple[list[dict], list[dict], str]:
-    """Parse LLM output, inject Arabic, compute frames from seconds."""
+    """Parse LLM output, inject Arabic, compute frames from sentence indices (or fallback seconds)."""
     raw_images = raw.get("image_layers", []) or []
     raw_overlays = raw.get("overlay_blocks", []) or []
     verse_refs = raw.get("verse_references", []) or []
     style_summary = raw.get("style_summary", "default")
 
-    # Fetch Arabic for all verse refs in this segment
     arabic_map: dict[tuple[int, int], str] = {}
     for ref in verse_refs:
         arabic = fetch_arabic_ayah(ref["surah"], ref["ayah"])
@@ -154,18 +187,40 @@ def _inject_arabic_and_compute_frames(
 
     overlay_blocks = []
     for idx, blk in enumerate(raw_overlays):
-        start_sec = blk.get("start_sec", 0.0)
-        end_sec = blk.get("end_sec", start_sec + 1.0)
         layout = _sanitize_layout(blk.get("layout", "minimal_body"))
         texts_raw = blk.get("texts", []) or []
         anims_raw = blk.get("animations", []) or []
+
+        sent_start = blk.get("sentence_start")
+        sent_end = blk.get("sentence_end")
+        start_offset = float(blk.get("start_offset_sec", 0.0))
+        end_offset = float(blk.get("end_offset_sec", 0.0))
+
+        if sent_start is not None and sent_end is not None:
+            abs_start = seg_start_idx + int(sent_start) - seg_start_idx if int(sent_start) >= seg_start_idx else int(sent_start)
+            try:
+                abs_start = int(sent_start)
+                abs_end = int(sent_end)
+                if seg_start_idx <= abs_start <= abs_end <= seg_end_idx:
+                    start_sec = sm.sentences[abs_start].start_sec + start_offset
+                    end_sec = sm.sentences[abs_end].end_sec + end_offset
+                else:
+                    start_sec = segment_start_sec + float(blk.get("start_sec", 0.0))
+                    end_sec = segment_start_sec + float(blk.get("end_sec", start_sec + 1.0))
+            except (IndexError, ValueError):
+                start_sec = segment_start_sec + float(blk.get("start_sec", 0.0))
+                end_sec = segment_start_sec + float(blk.get("end_sec", start_sec + 1.0))
+        else:
+            raw_start = blk.get("start_sec", 0.0)
+            raw_end = blk.get("end_sec", raw_start + 1.0)
+            start_sec = segment_start_sec + raw_start
+            end_sec = segment_start_sec + raw_end
 
         texts = []
         for t in texts_raw:
             style = _sanitize_style(t.get("style", "body"))
             txt = t.get("text", "")
 
-            # If it's an arabic slot and we have fetched Arabic, inject it
             if style == "arabic" and not txt and verse_refs:
                 for ref in verse_refs:
                     fetched = arabic_map.get((ref["surah"], ref["ayah"]))
@@ -188,7 +243,6 @@ def _inject_arabic_and_compute_frames(
                 "duration_frames": int(a.get("duration_frames", 30)),
             })
 
-        # Auto-generate animations if none provided
         if not animations and texts:
             for ti, t in enumerate(texts):
                 animations.append({
@@ -200,10 +254,10 @@ def _inject_arabic_and_compute_frames(
 
         overlay_blocks.append({
             "id": blk.get("id", idx),
-            "start_frame": _sec_to_frames(segment_start_sec + start_sec, fps),
+            "start_frame": _sec_to_frames(start_sec, fps),
             "duration_frames": _sec_to_frames(end_sec - start_sec, fps),
-            "start_sec": segment_start_sec + start_sec,
-            "end_sec": segment_start_sec + end_sec,
+            "start_sec": start_sec,
+            "end_sec": end_sec,
             "layout": layout,
             "texts": texts,
             "animations": animations,
@@ -217,31 +271,66 @@ def _inject_arabic_and_compute_frames(
                 "frames": 15,
             },
             "style_summary": style_summary,
+            "sentence_start_idx": sent_start,
+            "sentence_end_idx": sent_end,
+            "start_offset_sec": start_offset,
+            "end_offset_sec": end_offset,
         })
 
     return image_layers, overlay_blocks, style_summary
 
 
 def _call_llm_for_segment(
-    director_note: str, prev_summary: str | None,
-    sm: SentenceMap, start_idx: int, end_idx: int,
+    director_note: str,
+    prev_summary: str | None,
+    inherited_context: str,
+    narrative_role: str,
+    sibling_info: dict,
+    sm: SentenceMap,
+    start_idx: int,
+    end_idx: int,
     duration_sec: float,
 ) -> dict[str, Any] | None:
     segment_text = sm.text_for_range(start_idx, end_idx)
     verse_refs = _detect_verse_refs(segment_text)
-    prev_ctx = _build_previous_context(prev_summary)
+    prev_ctx = _build_previous_context(
+        prev_summary, inherited_context, narrative_role, sibling_info,
+    )
+    sentence_timeline = _format_sentence_timeline(sm, start_idx, end_idx)
 
     prompt = _load_prompt("modality_plan").format(
         director_note=director_note,
-        previous_context=prev_ctx,
+        inherited_context=prev_ctx,
+        previous_context="",
         start_idx=start_idx,
         end_idx=end_idx,
         duration_sec=duration_sec,
         segment_text=segment_text,
+        sentence_timeline=sentence_timeline,
         verse_refs=_format_verse_refs(verse_refs),
     )
 
-    return llm.ask_json(prompt, temperature=0.4, max_tokens=1500)
+    return llm.ask_json(prompt, temperature=0.4, max_tokens=2000)
+
+
+def _leaf_sibling_info(node: FractalNode, parent: FractalNode | None) -> dict:
+    if parent is None:
+        return {"index": None, "total": None}
+    for i, child in enumerate(parent.children):
+        if child.id == node.id:
+            return {"index": i + 1, "total": len(parent.children)}
+    return {"index": None, "total": None}
+
+
+def _find_parent_for_leaf(root: FractalNode, leaf_id: str) -> FractalNode | None:
+    """Walk the tree to find the parent of a leaf node by id."""
+    for child in root.children:
+        if child.id == leaf_id:
+            return root
+        result = _find_parent_for_leaf(child, leaf_id)
+        if result is not None:
+            return result
+    return None
 
 
 def run(project: str, *, skip_llm: bool = False) -> ProductionPlan:
@@ -275,6 +364,13 @@ def run(project: str, *, skip_llm: bool = False) -> ProductionPlan:
     for leaf in leaves:
         segment_start = leaf.range.start_sec
         segment_duration = leaf.range.end_sec - segment_start
+        inherited_context = getattr(leaf, "inherited_context", "")
+        narrative_role = getattr(leaf, "narrative_role", "")
+
+        sibling_info = {"index": None, "total": None}
+        parent = _find_parent_for_leaf(tree.root, leaf.id)
+        if parent is not None:
+            sibling_info = _leaf_sibling_info(leaf, parent)
 
         if skip_llm:
             raw = {
@@ -284,7 +380,9 @@ def run(project: str, *, skip_llm: bool = False) -> ProductionPlan:
             }
         else:
             raw = _call_llm_for_segment(
-                tree.director_note, prev_summary, sm,
+                tree.director_note, prev_summary,
+                inherited_context, narrative_role, sibling_info,
+                sm,
                 leaf.range.start_idx, leaf.range.end_idx,
                 segment_duration,
             )
@@ -295,9 +393,9 @@ def run(project: str, *, skip_llm: bool = False) -> ProductionPlan:
         images, overlays, summary = _inject_arabic_and_compute_frames(
             raw, segment_start, fps,
             sm.text_for_range(leaf.range.start_idx, leaf.range.end_idx),
+            sm, leaf.range.start_idx, leaf.range.end_idx,
         )
 
-        # Renumber IDs globally
         for img in images:
             img["id"] = global_img_id
             global_img_id += 1
@@ -310,31 +408,23 @@ def run(project: str, *, skip_llm: bool = False) -> ProductionPlan:
 
         prev_summary = summary
 
-    # Post-process: eliminate gaps between image layers.
-    # Extend each image to fill to the next image's start.
     if all_image_layers:
         all_image_layers.sort(key=lambda i: i["start_frame"])
-        # First image starts at 0
         all_image_layers[0]["start_frame"] = 0
         all_image_layers[0]["start_sec"] = 0.0
-        # Stitch consecutive images
         for i in range(1, len(all_image_layers)):
             prev_end = all_image_layers[i - 1]["start_frame"] + all_image_layers[i - 1]["duration_frames"]
             curr_start = all_image_layers[i]["start_frame"]
             if curr_start > prev_end:
-                # Extend previous image to fill the gap
                 all_image_layers[i - 1]["duration_frames"] += (curr_start - prev_end)
                 all_image_layers[i - 1]["end_sec"] = all_image_layers[i]["start_sec"]
             if all_image_layers[i]["start_frame"] < prev_end:
-                # Overlap: push current image forward
                 all_image_layers[i]["start_frame"] = prev_end
                 all_image_layers[i]["start_sec"] = all_image_layers[i - 1]["end_sec"]
-            # Ensure current image starts exactly where previous ends
             all_image_layers[i]["start_frame"] = (
                 all_image_layers[i - 1]["start_frame"] + all_image_layers[i - 1]["duration_frames"]
             )
             all_image_layers[i]["start_sec"] = all_image_layers[i - 1]["end_sec"]
-        # Last image extends to end of video
         last = all_image_layers[-1]
         total_frames_needed = int(total_duration * fps)
         last_frame = last["start_frame"] + last["duration_frames"]
