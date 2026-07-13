@@ -69,7 +69,7 @@ const ImageTrack: React.FC<{ images: ImageLayer[] }> = ({ images }) => {
                 objectFit: "cover",
                 transform: `scale(${zoom})`,
                 transformOrigin: "center center",
-                opacity,
+                opacity
               }}
             />
           </AbsoluteFill>

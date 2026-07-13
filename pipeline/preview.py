@@ -184,9 +184,8 @@ def run(project: str, *, studio: bool = True):
         print(f"  To preview manually, run Remotion Studio in render-engine/.")
         return
 
-    remotion_cli = render_engine / "node_modules" / ".bin" / "remotion.cmd"
-    if not remotion_cli.exists():
-        remotion_cli = "npx"
+    remotion_cmd = render_engine / "node_modules" / ".bin" / "remotion.cmd"
+    use_npx = not remotion_cmd.exists()
 
     print(f"\n  🎬 Launching Remotion Studio...")
     print(f"     Open the browser URL shown below to scrub the timeline.")
@@ -194,11 +193,12 @@ def run(project: str, *, studio: bool = True):
     print(f"     (Images are mood-colored placeholders — real images come later.)")
     print()
 
-    cmd = [
-        str(remotion_cli) if isinstance(remotion_cli, Path) else remotion_cli,
-        "remotion", "studio",
-        f"--props={props_path.resolve()}",
-    ]
+    if use_npx:
+        cmd = ["npx", "remotion", "studio", "src/Root.tsx",
+               f"--props={props_path.resolve()}"]
+    else:
+        cmd = [str(remotion_cmd), "studio", "src/Root.tsx",
+               f"--props={props_path.resolve()}"]
 
     try:
         subprocess.run(cmd, cwd=str(render_engine))
