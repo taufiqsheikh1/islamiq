@@ -137,8 +137,88 @@ def timeline(project: str):
             if idle > 15:
                 print(f"  IDLE: #{ov['id']} — all {len(ov['animations'])} animations done in {last_anim_f/fps:.1f}s, then {idle:.1f}s of static text")
 
+    # ── SPEECH-SYNC ANALYSIS ──────────────────────────────────────────────
     print(f"\n{'='*80}")
-    print("REVIEW COMPLETE")
+    print("SPEECH-SYNC ANALYSIS:")
+    sync_issues = 0
+
+    # 1. Sentence coverage: any sentence with zero overlay coverage?
+    covered_sentences = set()
+    for ov in overlays:
+        for s_idx in range(ov.get("sentence_start_idx", 0),
+                           ov.get("sentence_end_idx", -1) + 1):
+            covered_sentences.add(s_idx)
+    gaps = []
+    for s in sentences:
+        if s["index"] not in covered_sentences:
+            gaps.append(s["index"])
+    if gaps:
+        print(f"  ⚠ UNCOVERED SENTENCES ({len(gaps)}): {gaps}")
+        print(f"     These sentences have NO overlay — dead air during speech.")
+        sync_issues += len(gaps)
+
+    # 2. Sync density: animated fraction of each block
+    # Exempt verse_card (Arabic calligraphy IS the visual) and short blocks
+    low_density = []
+    for ov in overlays:
+        dur_s = ov["duration_frames"] / fps
+        if dur_s == 0:
+            continue
+        layout = ov.get("layout", "")
+        if layout in ("verse_card",):
+            continue  # Arabic calligraphy fills the frame — animation density not relevant
+        total_anim_f = sum(a["duration_frames"] for a in ov.get("animations", []))
+        density = (total_anim_f / ov["duration_frames"]) * 100 if ov["duration_frames"] > 0 else 100
+        if density < 10 and dur_s > 5:
+            low_density.append((ov["id"], density, dur_s, ov["layout"]))
+    if low_density:
+        print(f"  ⚠ LOW SYNC DENSITY (<10% animated, >5s block):")
+        for oid, d, dur, layout in low_density:
+            print(f"     #{oid} [{layout}] — {d:.0f}% animated across {dur:.0f}s block")
+        sync_issues += len(low_density)
+
+    # 3. Overlapping overlays (collision)
+    overlap_pairs = []
+    for i in range(len(overlays)):
+        for j in range(i + 1, len(overlays)):
+            a, b = overlays[i], overlays[j]
+            a_end = a["start_frame"] + a["duration_frames"]
+            b_end = b["start_frame"] + b["duration_frames"]
+            if a["start_frame"] < b_end and b["start_frame"] < a_end:
+                overlap_sec = min(a_end, b_end) / fps - max(a["start_frame"], b["start_frame"]) / fps
+                if overlap_sec > 0.5:
+                    overlap_pairs.append((a["id"], b["id"], a["layout"], b["layout"], overlap_sec))
+    if overlap_pairs:
+        print(f"  ⚠ OVERLAPPING OVERLAYS ({len(overlap_pairs)} collisions):")
+        for a_id, b_id, a_lay, b_lay, dur in overlap_pairs:
+            print(f"     #{a_id} [{a_lay}] + #{b_id} [{b_lay}] overlap for {dur:.1f}s")
+        sync_issues += len(overlap_pairs)
+
+    # 4. Image-activity ratio: images with long stretches of no overlay changes
+    stale_images = []
+    for img in images:
+        img_end = img["start_frame"] + img["duration_frames"]
+        ov_changes_in_img = 0
+        last_ov_set = None
+        for f in range(img["start_frame"], img_end, fps):  # check per-second
+            ovs = tuple(sorted(active_ov.get(f, [])))
+            if ovs != last_ov_set and last_ov_set is not None:
+                ov_changes_in_img += 1
+            last_ov_set = ovs
+        img_dur_s = img["duration_frames"] / fps
+        if img_dur_s > 30 and ov_changes_in_img == 0:
+            stale_images.append((img["id"], img_dur_s))
+    if stale_images:
+        print(f"  ⚠ STALE IMAGES (no overlay changes for full duration, >30s):")
+        for iid, dur in stale_images:
+            print(f"     img#{iid} — {dur:.0f}s with zero overlay transitions")
+        sync_issues += len(stale_images)
+
+    if sync_issues == 0:
+        print("  ✓ All speech-visual sync checks passed.")
+
+    print(f"\n{'='*80}")
+    print(f"REVIEW COMPLETE — {sync_issues} sync issue(s) found")
 
 
 if __name__ == "__main__":

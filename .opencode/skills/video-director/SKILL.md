@@ -95,10 +95,19 @@ branches:
 ## Visual Rhythm Rules
 
 - Run `/review <project>` after every plan change to detect: 4+ consecutive same-layout blocks, stagger overflow, idle text, spelled-out numbers
+- Run `/verify-sync <project>` after every compile to check speech-visual alignment
 - Individual-per-item overlays for unequally-paced content — never uniform stagger
 - Each Quranic ayah or Kalima gets its own overlay block with exactly 1 Arabic + 1 translation
 - Text appears when the speaker starts talking about it — timing from sentence_map, never hand-written
 - Between last animation and block end: if text density is high, viewer needs time to read. If text density is low, split the block.
+
+## Speech-Visual Sync Rules
+
+- **Zero uncovered sentences**: Every sentence index in sentence_map.json must belong to at least one overlay. Use `sentence_range` on overlays to guarantee this.
+- **No dead air**: If speech continues but no new visual appears for >8s, the overlay is too long — split it.
+- **Animation density ≥ 10%**: At least 10% of each overlay's duration should contain active animation. A 20s block with 1.5s of animation is a dead zone.
+- **No overlapping overlays**: Two overlays at the same time create visual collision. If sentence ranges overlap, merge them or adjust boundaries.
+- **Image activity**: No image should run >30s without at least one overlay transition to keep the viewer engaged.
 
 ## Sacred Text Rules
 

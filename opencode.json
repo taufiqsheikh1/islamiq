@@ -62,6 +62,11 @@
       "template": "{file:.opencode/commands/pipeline.md}",
       "description": "Run full production pipeline for a project",
       "agent": "build"
+    },
+    "verify-sync": {
+      "template": "{file:.opencode/commands/verify-sync.md}",
+      "description": "Check speech-to-visual sync: uncovered sentences, low density, overlaps, stale images",
+      "agent": "build"
     }
   }
 }
