@@ -3,3 +3,4 @@ secrets.json
 __pycache__/
 
 projects/
+render-engine/public/

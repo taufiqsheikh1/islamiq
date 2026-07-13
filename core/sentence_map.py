@@ -131,7 +131,7 @@ def build_and_save(srt_path: str | Path, out_path: str | Path) -> SentenceMap:
     sm = build(srt_path)
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(sm.model_dump(), indent=2, ensure_ascii=False),
+    out_path.write_text(json.dumps(sm.dict(), indent=2, ensure_ascii=False),
                         encoding="utf-8")
     return sm
 

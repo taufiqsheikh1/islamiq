@@ -78,7 +78,7 @@ def validate_plan(plan: dict) -> bool:
     """Validate plan against the Pydantic ProductionPlan schema. Returns True if valid."""
     try:
         from schemas.production import ProductionPlan
-        ProductionPlan.model_validate(plan)
+        ProductionPlan.parse_obj(plan)
         return True
     except Exception as e:
         print(f"  Validation error: {e}")
@@ -158,4 +158,6 @@ if __name__ == "__main__":
 
     elif cmd == "validate":
         plan = json.loads((project_dir(project) / "production_plan.json").read_text(encoding="utf-8"))
-        validate_plan(plan)
+        ok = validate_plan(plan)
+        if ok:
+            print("  Plan validates against schema.")

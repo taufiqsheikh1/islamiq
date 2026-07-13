@@ -1,0 +1,57 @@
+# Image Concept Library — shared across all projects
+# Each key is a concept ID that design.yaml references.
+# OpenCode can also define inline concepts in design.yaml for project-specific images.
+
+warm_masjid: >
+  A serene, softly lit masjid interior with intricate Islamic geometric patterns
+  on walls, gentle morning light streaming through an ornate arched window casting
+  golden patterns on polished marble, warm amber and cream tones with gold accents,
+  cinematic volumetric lighting, reverent atmosphere, 8K quality.
+
+desert_twilight: >
+  A vast majestic desert landscape at twilight, deep indigo sky fading to golden
+  horizon, a single brilliant star visible, soft rolling sand dunes stretching to
+  infinity, serene and timeless, warm desert tones meeting cool blues, cinematic
+  ultra-wide shot, 8K.
+
+white_marble: >
+  A pristine white marble prayer hall with symmetrical arched columns, soft
+  diffused daylight through geometric lattice windows creating ethereal light
+  patterns, pure devotion, white and cream palette with silver highlights,
+  cinematic stillness, 8K.
+
+golden_prayer: >
+  A warm golden-lit prayer hall interior, single illuminated mihrab niche centered,
+  soft amber light like divine radiance, dust motes in light beams, reverent and
+  focused, warm gold and bronze, intimate composition, 8K.
+
+fractured_stone: >
+  A stark high-contrast close-up of fractured stone with deep jagged cracks, harsh
+  directional side-lighting creating dramatic shadows in fissures, cold desaturated
+  blue-grey, gritty tense atmosphere, symbolic of fragmentation, cinematic macro, 8K.
+
+shattered_glass: >
+  Shattered obsidian glass fragments with razor-sharp edges catching harsh white
+  light against absolute blackness, high-contrast monochrome, cold violent
+  atmosphere, extreme macro detail on fractured surfaces, symbolic of community
+  shattering, 8K.
+
+storm_clouds: >
+  Vast turbulent sky filled with dense brooding storm clouds in deep charcoal and
+  slate grey, occasional distant lightning illuminating cloud edges with harsh
+  white, oppressive and ominous, cinematic ultra-wide, high dynamic range, 8K.
+
+divine_light: >
+  Single powerful shaft of golden sunlight piercing through dense storm clouds onto
+  a dark landscape below, divine judgment and hope, high contrast between warm gold
+  and deep charcoal, cinematic volumetric lighting, awe-inspiring, 8K.
+
+desert_campfire: >
+  Serene desert twilight with soft rolling dunes under calm indigo sky, a single
+  warm campfire glowing like a beacon of hope, peaceful and contemplative, warm
+  amber against cool desert blues, minimalist, 8K.
+
+radiant_sunrise: >
+  Radiant golden sunrise breaking over a peaceful horizon, soft rays spreading
+  across the sky, pure divine light, warm gold amber and soft rose, ethereal
+  transcendent, cinematic golden hour with lens flare, hopeful uplifting, 8K.

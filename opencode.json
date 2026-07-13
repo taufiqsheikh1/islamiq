@@ -1,0 +1,67 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "deepseek/deepseek-v4-pro",
+
+  "agent": {
+    "reviewer": {
+      "mode": "subagent",
+      "description": "Reviews production_plan.json for layout, timing, and content issues",
+      "permission": {
+        "edit": "deny"
+      }
+    }
+  },
+
+  "command": {
+    "tts": {
+      "template": "{file:.opencode/commands/tts.md}",
+      "description": "Generate audio + SRT from script.txt",
+      "agent": "build"
+    },
+    "sentence-map": {
+      "template": "{file:.opencode/commands/sentence-map.md}",
+      "description": "Generate sentence_map.json from SRT",
+      "agent": "build"
+    },
+    "compile": {
+      "template": "{file:.opencode/commands/compile.md}",
+      "description": "Compile design.yaml to production_plan.json",
+      "agent": "build"
+    },
+    "review": {
+      "template": "{file:.opencode/commands/review.md}",
+      "description": "Run automated review and report issues",
+      "agent": "build"
+    },
+    "sync": {
+      "template": "{file:.opencode/commands/sync.md}",
+      "description": "Sync overlay timings + normalise paths",
+      "agent": "build"
+    },
+    "stage": {
+      "template": "{file:.opencode/commands/stage.md}",
+      "description": "Stage assets to render-engine/public/",
+      "agent": "build"
+    },
+    "preview": {
+      "template": "{file:.opencode/commands/preview.md}",
+      "description": "Prepare placeholder preview for Remotion Studio",
+      "agent": "build"
+    },
+    "images": {
+      "template": "{file:.opencode/commands/images.md}",
+      "description": "Generate real AI images via Pollinations",
+      "agent": "build"
+    },
+    "render": {
+      "template": "{file:.opencode/commands/render.md}",
+      "description": "Render final video to output.mp4",
+      "agent": "build"
+    },
+    "pipeline": {
+      "template": "{file:.opencode/commands/pipeline.md}",
+      "description": "Run full production pipeline for a project",
+      "agent": "build"
+    }
+  }
+}
