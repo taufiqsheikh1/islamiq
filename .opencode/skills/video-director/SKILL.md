@@ -56,6 +56,9 @@ branches:
         layout: centered_title  # see Layout & Preset tables below
         summary: "Brief description of intent"
         texts:
+          # Format: [text, style, preset]
+          # Valid styles: title | body | arabic | translation | bullet
+          # Preset: see Layout & Animation table
           - ["Text to display", title, section_header]
           - ["More text", body, body_fade]
         stagger: 0              # base delay in frames (optional)
@@ -76,19 +79,48 @@ branches:
 - Same content type = same layout treatment (e.g., all Iman pillars share one layout style)
 - Vary layouts across genuinely different content types — don't alternate mechanically
 
+## Texts Tuple Format
+
+Each entry in `texts` is a 3-element list: **`[text, style, preset]`**
+
+- **`style`** (element 2) — controls text appearance. Must be one of: `title`, `body`, `arabic`, `translation`, `bullet`.
+- **`preset`** (element 3) — controls animation timing. See table below for valid presets.
+
+```
+CRITICAL: Do NOT use preset names as style values. The style must be one of:
+title, body, arabic, translation, bullet. The preset goes in the 3rd slot ONLY.
+```
+
+Example — correct:
+```
+texts:
+  - ["Section Title", title, section_header]    # style=title, preset=section_header
+  - ["List Item", bullet, list_item]            # style=bullet, preset=list_item
+  - ["Critique", body, critique_item]           # style=body, preset=critique_item
+```
+
+Example — WRONG (preset name used as style):
+```
+texts:
+  - ["Section Title", section_header, section_header]   # ❌ section_header is NOT a valid style
+  - ["List Item", list_item, list_item]                 # ❌ list_item is NOT a valid style
+```
+
 ## Layout & Animation Presets
 
-| Content Type | Layout | Preset | Animation | Frame Dur |
-|---|---|---|---|---|
-| Sacred text (Quran, Kalima, Hadith Arabic) | `verse_card` | `sacred_arabic` | scaleIn slow ease | 35f |
-| Sacred translation | `verse_card` | `sacred_translation` | fadeIn gentle | 30f (after Arabic) |
-| Section header / Transition | `centered_title` | `section_header` | scaleIn bold | 30f |
-| Branching topic (madhhabs, sects) | `split_panel` | `branching_item` | slideUp from_y=20 | 25f per item |
-| Critique / Accusation (harsh) | `cinematic_body` | `critique_item` | slideUp from_y=30 sharp | 20f per item |
-| Structured list (pillars, steps) | `bullet_list` | `list_item` / `list_title` | fadeIn calm | 25f per item |
-| Dua / Prayer / Soft closing | `minimal_body` | `dua_body` | fadeIn slow | 35f |
-| Provocative question | `cinematic_body` | `critique_item` | scaleIn+fadeIn | 30f |
-| Warning / Divine threat | `centered_title` | `warning_header` | scaleIn prominent | 30f |
+| Content Type | Layout | Style | Preset | Animation | Frame Dur |
+|---|---|---|---|---|---|
+| Sacred text (Quran, Kalima, Hadith) | `verse_card` | `arabic` | `sacred_arabic` | scaleIn slow ease | 35f |
+| Sacred translation | `verse_card` | `translation` | `sacred_translation` | fadeIn gentle | 30f (after Arabic) |
+| Section header / Transition | `centered_title` | `title` | `section_header` | scaleIn bold | 30f |
+| Body text | any | `body` | `body_fade` | fadeIn | 30f |
+| Branching topic (madhhabs, sects) | `split_panel` | `body` | `branching_item` | slideUp from_y=20 | 25f per item |
+| Critique / Accusation (harsh) | `cinematic_body` | `body` | `critique_item` | slideUp from_y=30 sharp | 20f per item |
+| Structured list title | `bullet_list` | `title` | `list_title` | fadeIn calm | 25f per item |
+| Structured list item | `bullet_list` | `bullet` | `list_item` | fadeIn calm | 25f per item |
+| Dua / Prayer / Soft closing | `minimal_body` | `body` | `dua_body` | fadeIn slow | 35f |
+| Provocative question | `cinematic_body` | `body` | `critique_item` | scaleIn+fadeIn | 30f |
+| Warning / Divine threat | `centered_title` | `title` | `warning_header` | scaleIn prominent | 30f |
 
 **Animation intensity = speech intensity.** Calm speech → slow fadeIn. Angry speech → fast slideUp. Sacred recitation → scaleIn.
 
@@ -150,3 +182,4 @@ OpenCode should use these custom commands to orchestrate the pipeline:
 | Uniform stagger for unequal pacing | Split into per-item overlays with exact sentence_map timing |
 | 4+ same-layout blocks consecutively | Run `/review <project>` — it catches this |
 | Arabic + translation in same block when spoken separately | Split: Arabic block → translation block. No redundancy. |
+| Using preset names as style values | Style must be `title|body|arabic|translation|bullet`. Preset goes in 3rd slot only. Example: `["Title", title, section_header]` |
