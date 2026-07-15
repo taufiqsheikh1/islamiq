@@ -126,17 +126,17 @@ export const MainComposition: React.FC<RenderProps> = (props) => {
   return (
     <AbsoluteFill style={{ width, height, backgroundColor: "#0b0f19" }}>
       <Audio src={staticFile(plan.meta.audio_path)} />
-
       {/* IMAGE TRACK — layer 0 */}
       <ImageTrack images={images} />
-
       {/* OVERLAY TRACK — layer 1 */}
       {plan.overlay_blocks.map((block) => (
         <Sequence
           key={`ovl-${block.id}`}
           from={block.start_frame}
           durationInFrames={block.duration_frames}
-        >
+          style={{
+            translate: "-2px 0px"
+          }}>
           <OverlayBlockView block={block} />
         </Sequence>
       ))}

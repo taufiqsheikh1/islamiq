@@ -1,6 +1,9 @@
 secrets.json
 
 __pycache__/
+*.pyc
 
 projects/
 render-engine/public/
+render-engine/node_modules/
+render-engine/out/
