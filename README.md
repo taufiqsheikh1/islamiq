@@ -37,6 +37,16 @@ python run.py render --project <name>
 | `core/review_plan.py` | Viewer timeline analysis, layout/duration warnings |
 | `core/image_gen.py` | Pollinations.AI image generation |
 
+### Brand (intro/outro)
+
+Place `intro.mp4` and `outro.mp4` in `brand/` at the project root. Every render automatically stitches them before/after the main video via FFmpeg stream copy (lossless). If the files don't exist, the render behaves as normal.
+
+```
+brand/
+├── intro.mp4               # Fixed intro (optional)
+└── outro.mp4               # Fixed outro (optional)
+```
+
 ### Project structure
 
 ```
@@ -48,5 +58,5 @@ projects/<name>/
 ├── design_tree.md          # Living design document (iterated recursively)
 ├── production_plan.json    # Compiled Remotion blueprint
 ├── assets/                 # AI-generated images
-└── output.mp4              # Final render
+└── output.mp4              # Final render (includes brand if present)
 ```

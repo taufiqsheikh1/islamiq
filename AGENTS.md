@@ -24,15 +24,19 @@ You are the director. Do the following autonomously — don't ask the user to ru
 ## Project structure
 
 ```
-projects/<name>/
-├── script.txt              # Bengali narration
-├── audio.mp3               # TTS audio
-├── script.srt              # Word-level subtitles
-├── sentence_map.json       # Sentence timestamps
-├── design.yaml             # ★ OpenCode writes this during planning
-├── production_plan.json    # Compiled Remotion blueprint (auto-generated)
-├── assets/                 # AI-generated images
-└── output.mp4              # Final render
+islamiq/
+├── brand/                  # Shared intro/outro for every video
+│   ├── intro.mp4           #   (optional — skipped if absent)
+│   └── outro.mp4           #   (optional — skipped if absent)
+└── projects/<name>/
+    ├── script.txt              # Bengali narration
+    ├── audio.mp3               # TTS audio
+    ├── script.srt              # Word-level subtitles
+    ├── sentence_map.json       # Sentence timestamps
+    ├── design.yaml             # ★ OpenCode writes this during planning
+    ├── production_plan.json    # Compiled Remotion blueprint (auto-generated)
+    ├── assets/                 # AI-generated images
+    └── output.mp4              # Final render (intro + main + outro stitched)
 ```
 
 ## Tools (Python execution only — no AI)
@@ -48,7 +52,7 @@ projects/<name>/
 | `pipeline/preview.py` | Placeholder images + Remotion Studio prep |
 | `run.py tts` | Generate audio + SRT from script.txt |
 | `run.py images` | Generate real AI images |
-| `run.py render` | Render final video via Remotion |
+| `run.py render` | Render final video via Remotion (auto-stitches brand intro/outro) |
 
 ## Key principle
 

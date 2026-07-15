@@ -12,6 +12,46 @@ from pathlib import Path
 
 from core import config
 
+ROOT = Path(__file__).parent.parent
+BRAND_DIR = ROOT / "brand"
+
+
+def _concat_brand(output_path: Path, plan: dict) -> None:
+    """Prepend intro.mp4 and append outro.mp4 from brand/ via FFmpeg."""
+    intro = BRAND_DIR / "intro.mp4"
+    outro = BRAND_DIR / "outro.mp4"
+    has_intro = intro.exists()
+    has_outro = outro.exists()
+
+    if not has_intro and not has_outro:
+        return
+
+    concat_lines = []
+    if has_intro:
+        concat_lines.append(f"file '{intro}'")
+    concat_lines.append(f"file '{output_path}'")
+    if has_outro:
+        concat_lines.append(f"file '{outro}'")
+
+    list_path = output_path.with_suffix(".concat.txt")
+    list_path.write_text("\n".join(concat_lines), encoding="utf-8")
+
+    final = output_path.with_suffix(".branded.mp4")
+
+    print(f"  Stitching brand intro/outro via FFmpeg...")
+    subprocess.run(
+        ["ffmpeg", "-f", "concat", "-safe", "0",
+         "-i", str(list_path),
+         "-c", "copy",
+         "-y", str(final)],
+        check=True, capture_output=True,
+    )
+
+    list_path.unlink(missing_ok=True)
+    output_path.unlink(missing_ok=True)
+    final.rename(output_path)
+    print(f"  ✓ Brand stitched: {has_intro}+main+{has_outro}")
+
 
 def run(project: str, *, concurrency: int | None = None) -> Path:
     """Spawn Remotion CLI to render the final video."""
@@ -20,7 +60,7 @@ def run(project: str, *, concurrency: int | None = None) -> Path:
     if not plan_path.exists():
         raise FileNotFoundError(f"production_plan.json not found in {proj}")
 
-    render_engine = Path(__file__).parent.parent / "render-engine"
+    render_engine = ROOT / "render-engine"
     remotion_cli = render_engine / "node_modules" / ".bin" / "remotion.cmd"
     if not remotion_cli.exists():
         remotion_cli = "npx"
@@ -85,6 +125,8 @@ def run(project: str, *, concurrency: int | None = None) -> Path:
         raise RuntimeError(f"Remotion render failed with exit code {e.returncode}")
     finally:
         Path(props_path).unlink(missing_ok=True)
+
+    _concat_brand(output_path, plan)
 
     print(f"  ✓ output.mp4 written -> {output_path}")
     return output_path

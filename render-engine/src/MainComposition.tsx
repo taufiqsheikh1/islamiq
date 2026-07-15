@@ -104,6 +104,14 @@ const OverlayBlockView: React.FC<{ block: OverlayBlock }> = ({ block }) => {
 
   return (
     <AbsoluteFill style={{ opacity }}>
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          background: "rgba(0, 0, 0, 0.15)",
+          zIndex: 0,
+        }}
+      />
       <LayoutRouter block={block} />
     </AbsoluteFill>
   );

@@ -7,7 +7,7 @@ OpenCode writes projects/<project>/design.yaml during planning.
 This compiler reads that file and produces production_plan.json.
 No hardcoded video data — all cognitive decisions live in design.yaml.
 """
-import json, math, yaml
+import json, math, subprocess, yaml
 from pathlib import Path
 from core import config
 from core.plan_tools import load_sentence_map, sync_overlay_timings, normalise_paths
@@ -28,6 +28,13 @@ PRESETS = {
     "branching_item":     {"type": "slideUp", "dur_f": 25, "delay_f": 0,  "from_y": 20},
     "warning_header":     {"type": "scaleIn", "dur_f": 30, "delay_f": 0,  "from_y": None},
     "dua_body":           {"type": "fadeIn",  "dur_f": 35, "delay_f": 0,  "from_y": None},
+    "step_reveal":        {"type": "slideUp", "dur_f": 25, "delay_f": 0,  "from_y": 25},
+    "left_reveal":        {"type": "slideInLeft", "dur_f": 20, "delay_f": 0, "from_y": None},
+    "right_reveal":       {"type": "slideInRight", "dur_f": 20, "delay_f": 0, "from_y": None},
+    "stat_count":         {"type": "countUp", "dur_f": 30, "delay_f": 0,  "from_y": None},
+    "question_drop":      {"type": "scaleIn", "dur_f": 35, "delay_f": 0,  "from_y": None},
+    "myth_appear":        {"type": "slideDown", "dur_f": 25, "delay_f": 0, "from_y": None},
+    "truth_reveal":       {"type": "slideUp", "dur_f": 25, "delay_f": 0,  "from_y": None},
 }
 
 
@@ -59,6 +66,105 @@ def load_image_concepts() -> dict:
     if path.exists():
         return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     return {}
+
+
+# ── Brand (intro/outro) detection ──────────────────────────────────────────────
+
+BRAND_DIR = Path(__file__).parent.parent / "brand"
+
+
+def _probe_duration(path: Path) -> float:
+    """Get video duration in seconds via ffprobe."""
+    try:
+        result = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries",
+             "format=duration", "-of", "default=noprint_wrappers=1:nokey=1",
+             str(path)],
+            capture_output=True, text=True, timeout=30,
+        )
+        return float(result.stdout.strip()) if result.stdout.strip() else 0.0
+    except Exception:
+        return 0.0
+
+
+def get_brand_duration(name: str) -> float:
+    path = BRAND_DIR / name
+    return _probe_duration(path) if path.exists() else 0.0
+
+
+PROGRESSIVE_LAYOUTS = {"step_progression", "contrast_split", "bullet_list", "cinematic_body"}
+
+
+def _match_text_to_sentence(text_str: str, sentences: list, si: int, ei: int) -> tuple[int, float]:
+    """Find the sentence that best matches a text item by content overlap,
+    then find the best matching word within that sentence for sub-second precision.
+    Returns (sentence_index, word_level_start_sec)."""
+    # Normalize query: strip punctuation and Bengali digits, keep alpha+space
+    q = "".join(ch for ch in text_str if ch.isalpha() or ch.isspace()).strip()
+    q_words = set(q.split())
+    if not q_words:
+        s = sentences[si]
+        w = s.get("words", [])
+        return si, (w[0]["start_sec"] if w else s["start_sec"])
+
+    best_idx = si
+    best_score = -1
+
+    for idx in range(si, ei + 1):
+        s = sentences[idx]
+        st = s["text"]
+        s_words = set("".join(ch for ch in st if ch.isalpha() or ch.isspace()).split())
+        overlap = len(q_words & s_words)
+        # Bonus for prefix match
+        prefix = text_str[:6].strip()
+        if prefix and prefix in st:
+            overlap += 3
+        if overlap > best_score:
+            best_score = overlap
+            best_idx = idx
+
+    best_s = sentences[best_idx]
+    words = best_s.get("words", [])
+
+    # ─── Word-level precision: find the first word with content overlap ───
+    best_word_start = best_s["start_sec"]
+    for w in words:
+        wt = "".join(ch for ch in w["text"] if ch.isalpha() or ch.isspace()).strip()
+        if wt and wt in q:
+            best_word_start = w["start_sec"]
+            break
+
+    return best_idx, best_word_start
+
+
+def _compute_item_timing(texts_list, sentences, si, ei, overlay_start_frame):
+    """Map each text item to its word-level start frame via content matching."""
+    text_count = len(texts_list)
+    if text_count <= 1:
+        return None
+
+    timing = []
+
+    for i in range(text_count):
+        text_str = texts_list[i]["text"]
+        _, word_start = _match_text_to_sentence(text_str, sentences, si, ei)
+
+        # Narrow the search range for subsequent items to prevent collision
+        if i > 0 and timing:
+            prev_frame = timing[-1]["start_frame"]
+            # Skip ahead: find the sentence whose start_sec maps beyond the previous item
+            for s_idx in range(si, ei + 1):
+                s = sentences[s_idx]
+                words = s.get("words", [])
+                sw = words[0]["start_sec"] if words else s["start_sec"]
+                if FR(sw) - overlay_start_frame > prev_frame + 15:
+                    si = s_idx
+                    break
+
+        frame = FR(word_start) - overlay_start_frame
+        timing.append({"text_index": i, "start_frame": max(0, frame)})
+
+    return timing
 
 
 # ── Compile design.yaml → production_plan.json ─────────────────────────────────
@@ -133,6 +239,11 @@ def compile_design(project: str) -> dict:
                 texts_list.append(text(text_str, style, d_f))
                 anims_list.append(anim(preset, target_idx=i, delay_f=d_f))
 
+            text_count = len(texts_list)
+            item_timing = _compute_item_timing(
+                texts_list, sentences, si, ei, s_f
+            ) if ov.get("layout") in PROGRESSIVE_LAYOUTS and text_count > 1 else None
+
             overlay_blocks.append({
                 "id": overlay_id,
                 "start_frame": s_f,
@@ -150,8 +261,12 @@ def compile_design(project: str) -> dict:
                 "sentence_end_idx": ei,
                 "start_offset_sec": 0.0,
                 "end_offset_sec": 0.0,
+                "item_timing": item_timing,
             })
             overlay_id += 1
+
+    intro_sec = get_brand_duration("intro.mp4")
+    outro_sec = get_brand_duration("outro.mp4")
 
     plan = {
         "meta": {
@@ -159,6 +274,8 @@ def compile_design(project: str) -> dict:
             "resolution": {"width": 1920, "height": 1080},
             "audio_path": "audio.mp3",
             "total_duration_sec": total_dur,
+            "intro_seconds": intro_sec,
+            "outro_seconds": outro_sec,
         },
         "image_layers": image_layers,
         "overlay_blocks": overlay_blocks,
@@ -186,6 +303,8 @@ if __name__ == "__main__":
     out = proj / "production_plan.json"
     out.write_text(json.dumps(plan, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"Compiled design.yaml → production_plan.json")
+    if plan["meta"]["intro_seconds"] or plan["meta"]["outro_seconds"]:
+        print(f"  brand: {plan['meta']['intro_seconds']:.1f}s intro + {plan['meta']['outro_seconds']:.1f}s outro")
     print(f"  {len(plan['image_layers'])} images, {len(plan['overlay_blocks'])} overlays")
     for ov in plan["overlay_blocks"]:
         print(f"  [{ov['id']:2d}] {ov['layout']:20s} "

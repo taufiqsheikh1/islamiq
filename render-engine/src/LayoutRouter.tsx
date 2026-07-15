@@ -1,23 +1,36 @@
 import React from "react";
-import type { OverlayBlock } from "./types";
+import type { OverlayBlock, ItemTiming } from "./types";
 import { CenteredTitle } from "./layouts/CenteredTitle";
 import { VerseCard } from "./layouts/VerseCard";
 import { BulletList } from "./layouts/BulletList";
 import { CinematicBody } from "./layouts/CinematicBody";
 import { SplitPanel } from "./layouts/SplitPanel";
 import { MinimalBody } from "./layouts/MinimalBody";
+import { StepProgression } from "./layouts/StepProgression";
+import { ContrastSplit } from "./layouts/ContrastSplit";
+import { StatCallout } from "./layouts/StatCallout";
+import { QuestionSpotlight } from "./layouts/QuestionSpotlight";
+import { MythBust } from "./layouts/MythBust";
 
-const LAYOUT_MAP: Record<string, React.FC<{
+interface LayoutProps {
   texts: OverlayBlock["texts"];
   animations: OverlayBlock["animations"];
   background_css?: string | null;
-}>> = {
+  item_timing?: ItemTiming[] | null;
+}
+
+const LAYOUT_MAP: Record<string, React.FC<LayoutProps>> = {
   centered_title: CenteredTitle,
   verse_card: VerseCard,
   bullet_list: BulletList,
   cinematic_body: CinematicBody,
   split_panel: SplitPanel,
   minimal_body: MinimalBody,
+  step_progression: StepProgression,
+  contrast_split: ContrastSplit,
+  stat_callout: StatCallout,
+  question_spotlight: QuestionSpotlight,
+  myth_bust: MythBust,
 };
 
 interface LayoutRouterProps {
@@ -41,6 +54,7 @@ export const LayoutRouter: React.FC<LayoutRouterProps> = ({ block }) => {
           texts={block.texts}
           animations={block.animations}
           background_css={block.background_css}
+          item_timing={block.item_timing}
         />
       </div>
     );
@@ -51,6 +65,7 @@ export const LayoutRouter: React.FC<LayoutRouterProps> = ({ block }) => {
       texts={block.texts}
       animations={block.animations}
       background_css={block.background_css}
+      item_timing={block.item_timing}
     />
   );
 };

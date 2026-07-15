@@ -126,16 +126,26 @@ def timeline(project: str):
     print(f"\n{'='*80}")
     print("STAGGER OVERFLOW CHECK:")
     for ov in overlays:
-        if not ov["animations"]:
+        item_timing = ov.get("item_timing")
+        if item_timing and len(item_timing) > 1:
+            # Progressive layout: compute from item_timing
+            last_start = max(t["start_frame"] for t in item_timing)
+            last_anim_f = last_start + 28
+        elif ov["animations"]:
+            last_anim_f = max(a["start_frame_from_scene_start"] + a["duration_frames"] for a in ov["animations"])
+        else:
             continue
-        last_anim_f = max(a["start_frame_from_scene_start"] + a["duration_frames"] for a in ov["animations"])
+
         if last_anim_f > ov["duration_frames"]:
             print(f"  OVERFLOW: #{ov['id']} — last animation ends at frame {last_anim_f} but block is {ov['duration_frames']}f ({last_anim_f - ov['duration_frames']}f overrun)")
-        elif last_anim_f < ov["duration_frames"] * 0.2:
-            # All animations complete in first 20% of block
+        elif last_anim_f < ov["duration_frames"] * 0.3:
+            idle = (ov["duration_frames"] - last_anim_f) / fps
+            if idle > 10:
+                print(f"  IDLE: #{ov['id']} — all visual activity ends at {last_anim_f/fps:.1f}s, then {idle:.1f}s of freeze — consider splitting")
+        elif last_anim_f < ov["duration_frames"] * 0.5:
             idle = (ov["duration_frames"] - last_anim_f) / fps
             if idle > 15:
-                print(f"  IDLE: #{ov['id']} — all {len(ov['animations'])} animations done in {last_anim_f/fps:.1f}s, then {idle:.1f}s of static text")
+                print(f"  LOW: #{ov['id']} — last reveal at {last_anim_f/fps:.1f}s, {idle:.1f}s static thereafter")
 
     # ── SPEECH-SYNC ANALYSIS ──────────────────────────────────────────────
     print(f"\n{'='*80}")
@@ -158,7 +168,7 @@ def timeline(project: str):
         sync_issues += len(gaps)
 
     # 2. Sync density: animated fraction of each block
-    # Exempt verse_card (Arabic calligraphy IS the visual) and short blocks
+    # With progressive reveals (item_timing), animation spans the entire duration
     low_density = []
     for ov in overlays:
         dur_s = ov["duration_frames"] / fps
@@ -166,15 +176,25 @@ def timeline(project: str):
             continue
         layout = ov.get("layout", "")
         if layout in ("verse_card",):
-            continue  # Arabic calligraphy fills the frame — animation density not relevant
-        total_anim_f = sum(a["duration_frames"] for a in ov.get("animations", []))
-        density = (total_anim_f / ov["duration_frames"]) * 100 if ov["duration_frames"] > 0 else 100
-        if density < 10 and dur_s > 5:
+            continue
+
+        item_timing = ov.get("item_timing")
+        if item_timing and len(item_timing) > 1:
+            # Progressive reveal: last item activation + anim window covers end
+            last_start = max(t["start_frame"] for t in item_timing)
+            anim_end = last_start + 28  # ANIM_WINDOW
+            density = (anim_end / ov["duration_frames"]) * 100 if ov["duration_frames"] > 0 else 100
+            total_anim_f = anim_end
+        else:
+            total_anim_f = sum(a["duration_frames"] for a in ov.get("animations", []))
+            density = (total_anim_f / ov["duration_frames"]) * 100 if ov["duration_frames"] > 0 else 100
+
+        if density < 30 and dur_s > 10:
             low_density.append((ov["id"], density, dur_s, ov["layout"]))
     if low_density:
-        print(f"  ⚠ LOW SYNC DENSITY (<10% animated, >5s block):")
+        print(f"  ⚠ LOW ACTIVITY DENSITY (<30% animated, >10s block):")
         for oid, d, dur, layout in low_density:
-            print(f"     #{oid} [{layout}] — {d:.0f}% animated across {dur:.0f}s block")
+            print(f"     #{oid} [{layout}] — {d:.0f}% animated across {dur:.0f}s block — consider splitting or adding intermediate reveals")
         sync_issues += len(low_density)
 
     # 3. Overlapping overlays (collision)

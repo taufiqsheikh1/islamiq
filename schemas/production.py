@@ -9,8 +9,8 @@ from pydantic import BaseModel, Field
 
 
 Modality = Literal["STATIC_IMAGE", "HTML_ONLY", "HYBRID_HTML"]
-TextStyle = Literal["title", "body", "arabic", "translation", "bullet"]
-AnimationType = Literal["fadeIn", "slideUp", "slideDown", "scaleIn", "typewriter"]
+TextStyle = Literal["title", "body", "arabic", "translation", "bullet", "step", "left", "right", "stat", "question", "myth", "truth"]
+AnimationType = Literal["fadeIn", "slideUp", "slideDown", "scaleIn", "typewriter", "countUp", "strikeThrough", "slideInLeft", "slideInRight"]
 TransitionType = Literal["cut", "fade"]
 LayoutName = Literal[
     "centered_title",
@@ -19,6 +19,11 @@ LayoutName = Literal[
     "cinematic_body",
     "split_panel",
     "minimal_body",
+    "step_progression",
+    "contrast_split",
+    "stat_callout",
+    "question_spotlight",
+    "myth_bust",
 ]
 
 
@@ -73,6 +78,7 @@ class OverlayBlock(BaseModel):
     sentence_end_idx: int | None = None
     start_offset_sec: float = 0.0
     end_offset_sec: float = 0.0
+    item_timing: list[dict] | None = None
 
 
 class ProductionMeta(BaseModel):
@@ -80,6 +86,8 @@ class ProductionMeta(BaseModel):
     resolution: dict[str, int]
     audio_path: str
     total_duration_sec: float
+    intro_seconds: float = 0.0
+    outro_seconds: float = 0.0
 
 
 class ProductionPlan(BaseModel):

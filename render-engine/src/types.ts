@@ -1,12 +1,12 @@
 export interface MotionText {
   text: string;
-  style: "title" | "body" | "arabic" | "translation" | "bullet";
+  style: "title" | "body" | "arabic" | "translation" | "bullet" | "step" | "left" | "right" | "stat" | "question" | "myth" | "truth";
   delay_frames: number;
 }
 
 export interface Animation {
   target_index: number;
-  type: "fadeIn" | "slideUp" | "slideDown" | "scaleIn" | "typewriter";
+  type: "fadeIn" | "slideUp" | "slideDown" | "scaleIn" | "typewriter" | "countUp" | "strikeThrough" | "slideInLeft" | "slideInRight";
   start_frame_from_scene_start: number;
   duration_frames: number;
   from_y?: number | null;
@@ -36,7 +36,12 @@ export type LayoutName =
   | "bullet_list"
   | "cinematic_body"
   | "split_panel"
-  | "minimal_body";
+  | "minimal_body"
+  | "step_progression"
+  | "contrast_split"
+  | "stat_callout"
+  | "question_spotlight"
+  | "myth_bust";
 
 export interface OverlayBlock {
   id: number;
@@ -55,6 +60,12 @@ export interface OverlayBlock {
   sentence_end_idx?: number | null;
   start_offset_sec?: number;
   end_offset_sec?: number;
+  item_timing?: ItemTiming[] | null;
+}
+
+export interface ItemTiming {
+  text_index: number;
+  start_frame: number;
 }
 
 export interface ProductionMeta {
@@ -62,6 +73,8 @@ export interface ProductionMeta {
   resolution: { width: number; height: number };
   audio_path: string;
   total_duration_sec: number;
+  intro_seconds: number;
+  outro_seconds: number;
 }
 
 export interface ProductionPlan {
