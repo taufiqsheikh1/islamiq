@@ -43,7 +43,7 @@ Set keep_chunks: false to auto-delete after a successful join.
 Pass --keep-chunks on the CLI to force-keep even when config says false.
 """
 from pathlib import Path
-from core import config, elevenlabs, chunker, audio_join, srt as srt_module
+from core import config, elevenlabs, chunker, audio_join, audio_fix, srt as srt_module
 
 SENTENCE_ENDERS = ("।", "?", "!", "॥")
 
@@ -146,7 +146,7 @@ def run(project: str, keep_chunks: bool = False, gap_ms_override: int | None = N
         align_path = chunk_dir / f"chunk_{i:03d}.json"
         align_path.write_text(_json.dumps(alignment, ensure_ascii=False), encoding="utf-8")
 
-        words    = _characters_to_words(alignment)
+        words    = audio_fix.characters_to_words(alignment)
         segments = _words_to_segments(
             words,
             max_words=tts_cfg.get("max_segment_words", 10),
@@ -297,7 +297,7 @@ def rejoin(project: str, gap_ms_override: int | None = None):
                 "Re-run `tts` to regenerate — rejoin needs the .json files."
             )
         alignment = _json.loads(align_path.read_text(encoding="utf-8"))
-        words    = _characters_to_words(alignment)
+        words    = audio_fix.characters_to_words(alignment)
         segments = _words_to_segments(
             words,
             max_words=tts_cfg.get("max_segment_words", 10),
@@ -333,34 +333,6 @@ def rejoin(project: str, gap_ms_override: int | None = None):
     total_duration = merged[-1]["end"] if merged else 0.0
     print(f"  ✓ script.srt → {len(merged)} segments, {total_duration:.1f}s total")
 
-
-
-def _characters_to_words(alignment: dict) -> list[dict]:
-    chars  = alignment["characters"]
-    starts = alignment["character_start_times_seconds"]
-    ends   = alignment["character_end_times_seconds"]
-
-    words = []
-    buf: list[str] = []
-    word_start = None
-    prev_end   = 0.0
-
-    for ch, s, e in zip(chars, starts, ends):
-        if ch.isspace():
-            if buf:
-                words.append({"text": "".join(buf), "start": word_start, "end": prev_end})
-                buf = []
-                word_start = None
-            continue
-        if word_start is None:
-            word_start = s
-        buf.append(ch)
-        prev_end = e
-
-    if buf:
-        words.append({"text": "".join(buf), "start": word_start, "end": prev_end})
-
-    return words
 
 
 def _words_to_segments(

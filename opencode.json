@@ -67,6 +67,11 @@
       "template": "{file:.opencode/commands/verify-sync.md}",
       "description": "Check speech-to-visual sync: uncovered sentences, low density, overlaps, stale images",
       "agent": "build"
+    },
+    "audio-fix": {
+      "template": "{file:.opencode/commands/audio-fix.md}",
+      "description": "Fix pronunciation or text errors in TTS audio by surgical sentence replacement",
+      "agent": "build"
     }
   }
 }
