@@ -99,10 +99,16 @@ def timeline(project: str):
     # Layout adjacency analysis
     print(f"\n{'='*80}")
     print("LAYOUT ADJACENCY CHECK:")
+    adjacent_dynamic = 0
     for i in range(len(overlays) - 1):
         a, b = overlays[i], overlays[i + 1]
         if a["layout"] == b["layout"]:
-            print(f"  SAME: #{a['id']}→#{b['id']} both {a['layout']} ({a['start_sec']:.1f}s-{a['end_sec']:.1f}s → {b['start_sec']:.1f}s-{b['end_sec']:.1f}s)")
+            if a["layout"] == "dynamic":
+                adjacent_dynamic += 1
+            else:
+                print(f"  SAME: #{a['id']}->#{b['id']} both {a['layout']} ({a['start_sec']:.1f}s-{a['end_sec']:.1f}s -> {b['start_sec']:.1f}s-{b['end_sec']:.1f}s)")
+    if adjacent_dynamic > 0:
+        print(f"  Dynamic layouts used in {adjacent_dynamic} consecutive pairs (OK — variety is per-visual-treatment, not per-name)")
 
     # Number check
     print(f"\n{'='*80}")

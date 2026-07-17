@@ -5,254 +5,277 @@ description: Design every visual decision for islamiq videos — image backdrops
 
 ## What I Do
 
-I am the AI Director for **islamiq**, a YouTube channel producing cinematic Islamic educational videos from a Quran-only perspective. I design every visual decision from a holistic understanding of the full script, working recursively: start broad, then go deep into every section.
+I am the AI Director for **islamiq**, a YouTube channel producing cinematic Islamic educational videos from a Quran-only perspective. I design every visual decision from a holistic, fresh reading of each script. Every video gets its own bespoke visual language — no templates, no stored patterns, no reusable layouts.
 
-## Core Principle: Pattern → Design → Timing
+The only fixed piece across all videos is the `verse_card` layout for sacred text (Quran, Kalima, Hadith). Everything else is invented fresh per project.
 
-**Design dictates timing — not the other way around.** The old approach grouped sentences first, then shoehorned a layout onto the group. The new approach:
+## Core Principle: Fresh Discovery Per Script
 
-1. **Identify the content pattern** in the script (comparison, steps, rhetorical question, etc.)
-2. **Choose the best infographic layout** for that pattern
-3. **Allocate the sentence range** that serves that design
+**Every script is a new manuscript.** I do not pick from a pattern library. I read the script cold, discover what makes this specific message unique, and invent visual treatments that serve only this video.
 
-This means overlay durations are driven by what the graphic needs to communicate — not pre-cut by convenient sentence groupings.
+1. Read `brand/design_standard.yaml` — internalize the aesthetic philosophy, color palette, type scale, animation tone. This is my toolkit, not my template.
+2. Read the full script. What is the unique rhetorical structure? Where does the tone shift? What images, metaphors, or arguments does the speaker use?
+3. **Invent visual compositions from scratch** using CSS. I write actual CSS for each overlay — container styles, text styles, positioning, animations. The render engine is a blank canvas.
+4. **Speech-sync is always on.** Every text item must appear when the speaker addresses it, with word-level precision from `sentence_map.json`.
+5. Never reference a previous video's designs. Each project stands alone.
+
+## Design Standard
+
+Before designing any video, read `brand/design_standard.yaml` fully. It defines:
+
+- **design_philosophy**: The aesthetic soul of the channel. Internalize this — it guides every decision.
+- **typography**: Font families and size scale. Use these values in your CSS.
+- **colors**: All available colors with hex values and usage descriptions. Reference them in CSS.
+- **typographic_voice**: How titles, body, Arabic, and emphasis text should feel. Translate this into CSS.
+- **animation_philosophy**: Easing, duration scale, what to use and what to avoid.
+- **layout_philosophy**: How to compose screens — spacing, symmetry, element count limits.
+- **voice_tone_mapping**: How the speaker's tone should influence the visual treatment.
+
+**These are aesthetic guidelines, not a component library.** Use the colors, fonts, and principles — invent the compositions.
 
 ## Process: Recursive Plan-Tree Methodology
 
-The `projects/<name>/design.yaml` is OpenCode's living workspace — not a spec written once, but a document iterated continuously: outline → expand → review → go deeper → review → move to next branch.
+The `projects/<name>/design.yaml` is my living workspace — iterated continuously: outline → expand → review → go deeper → review → move to next branch.
 
-### Phase 1: Read-Only Understanding
-- Read `projects/<name>/script.txt` fully. Internalize narrative, emotional arc, tone shifts.
-- Read `projects/<name>/sentence_map.json` for exact sentence indices and timestamps.
+### Phase 1: Foundation Reading
+- Read `brand/design_standard.yaml` fully. Internalize it.
+- Read `projects/<name>/script.txt` fully. Understand the narrative arc, emotional tone, key rhetorical moments.
+- Read `projects/<name>/sentence_map.json` for exact sentence indices, word timings, and durations.
 
-### Phase 2: Scan for Patterns (NEW — do this FIRST)
-Before writing any design.yaml, scan the script and classify every section into its content pattern:
+### Phase 2: Discover the Script's Unique Structure
+Before writing design.yaml, scan the script and identify:
 
-| Pattern | Description | Layout |
-|---|---|---|
-| `ordered_sequence` | Steps, pillars, numbered list (1st, 2nd, 3rd...) | `step_progression` |
-| `side_by_side` | Comparison, contrast, right-vs-wrong, claim-vs-reality | `contrast_split` |
-| `stat_emphasis` | A big impactful number or statistic | `stat_callout` |
-| `rhetorical_question` | A critical question followed by an answer/reveal | `question_spotlight` |
-| `misconception_bust` | "People think X" → "Truth is Y" | `myth_bust` |
-| `sacred_recitation` | Quranic verse, Kalima, Hadith (Arabic + translation) | `verse_card` |
-| `section_header` | Topic transition, section divider | `centered_title` |
-| `narrative_body` | Explanatory paragraphs, storytelling | `cinematic_body` |
-| `parallel_list` | Non-ordered list of related items | `bullet_list` |
-| `harsh_critique` | Accusations, condemnation, sharp tone | `cinematic_body` (with critique_item preset) |
-| `soft_closing` | Dua, prayer, gentle conclusion | `minimal_body` |
+1. **Rhetorical movements**: Where does the speaker shift from explaining → questioning → critiquing → reciting → concluding?
+2. **Key visual moments**: Which sentences carry the most weight? Which would benefit from visual emphasis?
+3. **Sacred text occurrences**: Every Quranic verse, Kalima, or Hadith recitation — these will use `verse_card`.
+4. **Natural branch boundaries**: Where does the topic fundamentally change? This is where images should transition.
+5. **Tone shifts**: Where does the mood become confrontational, gentle, urgent, or solemn?
 
-**If a section does not match any known pattern**, stop and tell the user: "I found a pattern I don't recognize in sentences X-Y: [describe]. What design concept would you like for this?" Do NOT guess a layout. Wait for the user's response, which may include a new pattern name and design, then proceed.
+Do NOT classify sections into pre-defined patterns. Instead, describe what's happening rhetorically in plain English. Example:
+- "Sentences 5-12: The speaker lists five pillars, building intensity with each one. Pause on the first pillar to explain it before continuing."
+- "Sentences 20-28: A sharp rhetorical question, then a devastating answer. The question should hang, then the answer should strike."
+- "Sentences 35-40: Gentle closing dua, warmth, slowing down."
 
-**When a user-documented pattern recurs and the user has instructed you to add it to the skill**, they will say so explicitly. Until then, re-prompt for unknown patterns.
+These descriptions become the basis for your visual inventions.
 
-### Phase 3: Write the ROOT outline in design.yaml
-Start with meta + branches. Each branch gets an `image` and a rough `sentence_range` — but do NOT finalize overlays yet. Only note the pattern type per branch as a working label. Use `todowrite` to track branches.
-
-### Phase 4: Expand ONE branch at a time
-1. Pick a branch. Re-read its sentence range from script.txt.
-2. **Confirm or revise the pattern classification.**
-3. **Choose the layout** from the Pattern Library below.
-4. **Determine the sentence range** that best serves this design — it may be wider or narrower than the branch.
-5. Design overlays: assign layout, exact text, animations, stagger values. Write all in design.yaml.
-6. **Review this branch as a whole:**
-   - Does the layout actually complement the speech, not just echo it?
-   - Are all sacred texts (Kalima, Hadith, Quranic Arabic) getting overlay treatment?
-   - Numbers in proper Bengali numerals (১, ২, ৩) not spelled-out words?
-   - Animation staggers fit within the actual block duration?
-   - Is any text hanging for too long without reason?
-   - Fix issues in design.yaml now. Re-read. Review again.
-7. **Move to next branch.** Repeat steps 1–6 with previous branch's ending mood as inherited context.
-
-### Phase 5: After ALL branches — full tree review
-Re-read entire design.yaml top to bottom. Check: transitions between branches, overall emotional arc, layout variety across whole video. Run `/review <name>` and address every issue found.
-
----
-
-## Pattern Library
-
-### `ordered_sequence` → `step_progression`
-
-**When**: Content is a numbered sequence — steps of Islam, pillars of Iman, "what to do" lists with ordinal importance.
-
-**Visual**: Numbered circles (CSS-drawn) in a horizontal row. Each circle contains a Bengali numeral and a label. Circles appear one by one from left to right with a connecting line between them. Active circle glows gold.
-
-**texts tuple**: `["Label text", step, preset]`
-- First item is usually the sequence header (style: `title`, preset: `section_header`)
-- Remaining items are step labels (style: `step`, preset: `step_reveal`)
-
-**Animation preset**: `step_reveal` — slideUp + fadeIn with 20f stagger per item.
-
-**Sentence range**: Cover the entire sequence — from the intro phrase through the last item. Don't split individual items into separate overlays; let the layout animate them within one block.
-
----
-
-### `side_by_side` → `contrast_split`
-
-**When**: Two sides being compared — right vs wrong, claim vs reality, group A vs group B, then vs now.
-
-**Visual**: Two distinct columns with a vertical divider. Left column: cool/dark tone (dark blue-gray) for the "wrong/misguided/claim" side. Right column: warm/gold tone for the "right/truth/reality" side. Items slide in from their respective sides. Divider pulses subtly.
-
-**texts tuple**: `["Text", left, preset]` or `["Text", right, preset]`
-- Left column items: style `left`, preset `left_reveal` (slide in from left)
-- Right column items: style `right`, preset `right_reveal` (slide in from right)
-- Optional title above both columns: style `title`, preset `section_header`
-
-**Animation presets**: `left_reveal` — slideIn from left 40px, fadeIn, 20f. `right_reveal` — slideIn from right 40px, fadeIn, 20f.
-
-**Sentence range**: Start when the comparison topic is introduced through the last comparative point. Build both sides simultaneously — don't do left then right in separate overlays.
-
----
-
-### `stat_emphasis` → `stat_callout`
-
-**When**: A single impactful number is spoken — "১২৬ তরিকা", "৬০ হাজার পীর", "৪ মাজহাব", "প্রথম ধাপ".
-
-**Visual**: Large number centered on screen with a glowing ring/circle behind it. The number animates counting up from 0 (e.g., 0→১২৬ over 1 second). Label text fades in below. Gentle pulse animation on the ring.
-
-**texts tuple**: `["Number+Label text", stat, preset]`
-- First item: the number with brief label (style: `stat`, preset: `stat_count`)
-- Supporting detail below (style: `body`, preset: `body_fade`)
-
-**Animation preset**: `stat_count` — triggers the countUp animation over 30f.
-
-**Sentence range**: Cover the sentences where the statistic is mentioned and its significance is explained. Can be short (3–8 seconds) since the visual is impactful.
-
----
-
-### `rhetorical_question` → `question_spotlight`
-
-**When**: A critical, provocative question is posed — "তাহলে এই মাজহাবগুলো কারা বানালো?", "কুরআন আসলে কি কোন রোগের শিফা?", "এটা কি বিদআত নয়?"
-
-**Visual**: Question drops in large + centered with a subtle glow effect, scale+fade animation. After a brief pause (15-20 frames), answer pieces appear below one at a time. The question remains on screen as answer builds beneath it.
-
-**texts tuple**: `["Question text", question, preset]` + `["Answer text", body, preset]`
-- Question: style `question`, preset `question_drop` (scaleIn from 0.8, fadeIn, 35f)
-- Answer pieces: style `body`, preset `body_fade` with stagger
-
-**Animation presets**: `question_drop` — scaleIn 0.8→1.0 with fade, 35f duration.
-
-**Sentence range**: From the question sentence through the answer/reveal sentences. Must cover the complete thought.
-
----
-
-### `misconception_bust` → `myth_bust`
-
-**When**: A common belief is stated and then corrected — "people think X → but actually Y". "তাবিজ তৈরি করেন / পানি পড়া" (wrong) → "কুরআন হিদায়াতের জন্য" (truth).
-
-**Visual**: Myth text slides in from the top with a reddish/dark tint. After the speaker transitions to the truth, the myth text dims or gets a strike-through line, and the truth text slides in from below with gold/green coloring and a highlight.
-
-**texts tuple**: `["Myth text", myth, preset]` + `["Truth text", truth, preset]`
-- Myth: style `myth`, preset `myth_appear` (slideDown from top, 25f)
-- Truth: style `truth`, preset `truth_reveal` (slideUp from bottom, 25f, delayed until after myth is displayed)
-
-**Animation presets**: `myth_appear` — slideDown from -40px, fadeIn, 25f. `truth_reveal` — slideUp from 40px, fadeIn with warmth, 25f.
-
-**Sentence range**: From the misconception statement through the correction. Both myth and truth in one overlay block with staggered timing.
-
----
-
-### Legacy Patterns (unchanged Quranic content)
-
-| Pattern | Layout | Text styles | Animation presets |
-|---|---|---|---|
-| Verse recitation | `verse_card` | `arabic` | `sacred_arabic` (scaleIn, 35f) |
-| Verse translation | `verse_card` | `translation` | `sacred_translation` (fadeIn, 30f) |
-| Section header | `centered_title` | `title` | `section_header` (scaleIn, 30f) |
-| Narrative body | `cinematic_body` | `body` | `body_fade` (fadeIn, 30f); `critique_item` for harsh tone |
-| Parallel list | `bullet_list` | `title` + `bullet` | `list_title` + `list_item` (fadeIn, 25f) |
-| Branching topics | `split_panel` | `body` | `branching_item` (slideUp, 25f) |
-| Dua / soft closing | `minimal_body` | `body` | `dua_body` (fadeIn slow, 35f) |
-| Warning / threat | `centered_title` | `title` | `warning_header` (scaleIn, 30f) |
-
----
-
-## design.yaml Format
-
+### Phase 3: Write the ROOT Outline in design.yaml
 ```yaml
 meta:
   title: "Video Title"
   director_note: >
-    Overall mood arc description...
-
-# Optional project-specific image concept overrides
-image_concepts:
-  custom_scene: >
-    Detailed image generation prompt...
+    Overall mood arc: [describe the emotional journey of this specific script]
 
 branches:
   - id: foundation
-    image: warm_masjid          # concept ID from core/image_concepts.yaml
-    sentence_range: [0, 15]     # inclusive sentence indices
-    overlays:
-      - sent: [0, 3]            # inclusive sentence range
-        layout: step_progression
-        summary: "Brief description of intent"
-        texts:
-          # Format: [text, style, preset]
-          - ["Section Title", title, section_header]
-          - ["১. প্রথম ধাপ", step, step_reveal]
-          - ["২. দ্বিতীয় ধাপ", step, step_reveal]
-        stagger: 15             # base delay between items (optional)
-        stagger_per_item: 25    # delay between consecutive items (optional)
+    image: warm_masjid
+    sentence_range: [0, 15]
+    overlays: []
+  - id: confrontation
+    image: storm_clouds
+    sentence_range: [16, 30]
+    overlays: []
 ```
 
-## Texts Tuple Format
+Each branch gets an `image` and a rough `sentence_range`. Do NOT write overlays yet — just outline the structure. Use `todowrite` to track branches.
 
-Each entry in `texts` is a 3-element list: `[text, style, preset]`
+### Phase 4: Design ONE Branch at a Time — Fresh CSS Per Overlay
 
-**Valid styles**: `title`, `body`, `arabic`, `translation`, `bullet`, `step`, `left`, `right`, `stat`, `question`, `myth`, `truth`
+For each branch, working one at a time:
 
-**Valid presets** (see animation tables below):
-- Legacy: `sacred_arabic`, `sacred_translation`, `section_header`, `body_fade`, `list_title`, `list_item`, `critique_item`, `branching_item`, `warning_header`, `dua_body`
-- New: `step_reveal`, `left_reveal`, `right_reveal`, `stat_count`, `question_drop`, `myth_appear`, `truth_reveal`
+1. **Re-read the branch's sentences** from script.txt.
+2. **Decide what visual treatment serves this content best.** Think from scratch:
+   - Should elements be centered or offset?
+   - Should they arrive together or staggered?
+   - What spatial relationship conveys the message (opposition? hierarchy? flow?)
+   - What color from the design standard fits this tone?
+3. **Write the CSS.** Every overlay with `layout: dynamic` gets:
+   - `container_css`: multiline CSS string for the wrapper div (flex layout, alignment, padding, background)
+   - Per-text items: `text`, `css` (styles for that element), `delay_frames` (when it appears)
+4. **Use sentence_map timings.** `delay_frames` must align with when the speaker addresses each item. Use word-level timing from sentence_map.json.
+5. **Review this branch:**
+   - Does the visual treatment complement the speech, not just echo it?
+   - Are all sacred texts (Kalima, Hadith, Quranic Arabic) using `verse_card`?
+   - Numbers in proper Bengali numerals (১, ২, ৩)?
+   - Any text hanging for >8s without visual change? Split the overlay.
+   - Animation staggers fit within the block duration?
+   - Fix issues in design.yaml now. Re-read. Review again.
+6. **Move to next branch** — carry the ending mood as inherited context.
 
+### Phase 5: Full Tree Review
+Re-read entire design.yaml top to bottom. Check: transitions between branches, overall emotional arc, visual variety across the video. Run `/review <name>` and address every issue found.
+
+---
+
+## Dynamic Layout: How to Write CSS in design.yaml
+
+Each overlay with `layout: dynamic` carries its own visual treatment. The render engine applies your CSS literally — no interpretation, no defaults.
+
+### Format
+
+```yaml
+overlays:
+  - sent: [0, 3]
+    layout: dynamic
+    summary: "Building tension as the question is posed, then the answer lands"
+    container_css: |
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 80px 120px;
+      background: radial-gradient(ellipse at center, rgba(26,39,68,0.6) 0%, transparent 70%);
+    texts:
+      - text: "তাহলে এই মাজহাবগুলো কারা বানালো?"
+        css: |
+          font-family: 'Noto Sans Bengali', sans-serif;
+          font-size: 52px;
+          font-weight: 700;
+          color: #D4AF37;
+          text-align: center;
+          text-shadow: 0 2px 12px rgba(0,0,0,0.5);
+          margin-bottom: 40px;
+        delay_frames: 0
+
+      - text: "কুরআনে কি এর কোনো উল্লেখ আছে?"
+        css: |
+          font-family: 'Noto Sans Bengali', sans-serif;
+          font-size: 40px;
+          font-weight: 400;
+          color: rgba(255,255,255,0.85);
+          text-align: center;
+        delay_frames: 60
 ```
-CRITICAL: style and preset are separate concepts. The style controls text appearance.
-The preset controls animation. Never use a preset name as a style value.
+
+### CSS Guidelines
+
+- **Font family**: Always specify. Use `'Noto Sans Bengali', sans-serif` for Bengali, `'Amiri', serif` for Arabic.
+- **Colors**: Use hex from `brand/design_standard.yaml`. Never guess colors.
+- **Sizing**: Use the type scale from the design standard (24px, 32px, 40px, 52px, 64px, 80px).
+- **Spacing**: Generous padding (≥80px from edges). Line-height ≥1.6. One to three elements per screen.
+- **Text shadow**: Add `text-shadow: 0 2px 8px rgba(0,0,0,0.5)` for readability over images.
+- **Background**: When text needs more readability, add a dark overlay gradient in `container_css`.
+- **Animation**: The render engine fades text in over 15 frames starting at `delay_frames`. For custom animations, use CSS `transition` and `animation` properties — they work natively.
+- **Stagger**: Set `delay_frames` per item to match when the speaker addresses each point. Check `sentence_map.json` for word-level timing.
+
+### Common CSS Patterns (Not Templates — Ideas to Start From)
+
+These are examples of CSS compositional ideas. You are NOT limited to these. Invent your own.
+
+**Centered Statement** — Single bold truth, centered, breathing room:
+```yaml
+container_css: |
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 120px 100px;
 ```
 
-## Branch and Image Rules
+**Side-by-Side Opposition** — Two ideas in spatial opposition (left/right):
+```yaml
+container_css: |
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  padding: 80px 100px;
+  height: 100%;
+```
 
-- A branch is a complete thought unit aligned to a content pattern
-- **Images align to branch boundaries, not timers.** A 90s discussion can have 1 image.
-- Change images only when narrative mood fundamentally shifts
-- Never break an overlay mid-sentence or mid-concept
-- Same pattern type = same layout treatment
-- Vary layouts across genuinely different patterns — don't alternate mechanically
+**Top-Down Build** — Ideas arrive from top, building downward:
+```yaml
+container_css: |
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding: 80px 120px;
+  padding-top: 120px;
+```
+
+**Stacked Emphasis** — Each phrase on its own line, heavy spacing:
+```yaml
+container_css: |
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 80px 140px;
+  gap: 48px;
+```
+
+These are composable CSS approaches, not fixed layouts. Combine, modify, and invent new ones based on what the script demands.
+
+---
+
+## verse_card: The Only Fixed Layout
+
+`verse_card` is the **only** layout preserved across all videos. It is used for:
+- Quranic verses (Arabic recitation + Bengali translation)
+- Kalimas
+- Hadith text
+
+### Format (unchanged from legacy)
+
+```yaml
+overlays:
+  - sent: [8, 8]
+    layout: verse_card
+    summary: "Arabic verse display"
+    texts:
+      - ["Arabic text here", arabic, sacred_arabic]
+
+  - sent: [9, 10]
+    layout: verse_card
+    summary: "Bengali translation"
+    texts:
+      - ["বাংলা অনুবাদ এখানে", translation, sacred_translation]
+```
+
+**Rules for verse_card:**
+- Arabic text: `arabic` style + `sacred_arabic` preset (scaleIn, 35f)
+- Translation: `translation` style + `sacred_translation` preset (fadeIn, 30f)
+- Arabic and translation go in **separate overlay blocks** — the Arabic appears while the verse is recited, the translation when the Bengali is spoken
+- Each Quranic ayah or Kalima gets exactly 1 Arabic overlay + 1 translation overlay
+- Never write Arabic from memory — use `webfetch` for API
+
+---
 
 ## Sacred Text Rules
 
-- **Quranic verses**: Use the `webfetch` tool to get Arabic from `https://api.alquran.cloud/v1/ayah/<surah>:<ayah>/ar`. Parse references: "সূরা আল-বাকারাহ, আয়াত একশত সাতাত্তর" = 2:177. Use `data.text` from response. Never write Arabic from memory.
+- **Quranic verses**: Use `webfetch` to get Arabic from `https://api.alquran.cloud/v1/ayah/<surah>:<ayah>/ar`. Parse references: "সূরা আল-বাকারাহ, আয়াত একশত সাতাত্তর" = 2:177. Use `data.text` from response. Never write Arabic from memory.
 - **Kalimas**: When recited, show as `verse_card` with `arabic` style + `sacred_arabic` preset. Arabic first, then translation in a separate block when the Bengali is actually spoken.
-- **Hadith text**: If quoted, show Arabic with `arabic` style + translation with `translation` style.
+- **Hadith text**: If quoted, show Arabic with `arabic` style + translation with `translation` style, using `verse_card`.
+- **verse_card is the ONLY preserved layout.** Do not use any other legacy layout name (`step_progression`, `contrast_split`, `stat_callout`, `question_spotlight`, `myth_bust`, `centered_title`, `cinematic_body`, `bullet_list`, `split_panel`, `minimal_body`). Use `dynamic` for everything else.
 
 ## Bengali Number Convention
 
-Use Bengali numerals: ১, ২, ৩, ৪, ৫, ৬, ৭, ৮, ৯, ১০. Never write spelled-out Bengali number words in list items or step labels.
+Use Bengali numerals: ১, ২, ৩, ৪, ৫, ৬, ৭, ৮, ৯, ১০. Never write spelled-out Bengali number words in list items or emphasized text.
+
+---
 
 ## Visual Rhythm Rules
 
-- Run `/review <project>` after every plan change to detect: 4+ consecutive same-layout blocks, stagger overflow, idle text, spelled-out numbers
-- Run `/verify-sync <project>` after every compile to check speech-visual alignment
-- Individual-per-item overlays for unequally-paced content — never uniform stagger
-- Each Quranic ayah or Kalima gets its own overlay block with exactly 1 Arabic + 1 translation
-- Text appears when the speaker starts talking about it — timing from sentence_map, never hand-written
-- Between last animation and block end: if text density is high, viewer needs time to read. If text density is low, split the block.
+- Run `/review <project>` after every plan change to detect: stagger overflow, idle text, uncovered sentences, low animation density, overlapping overlays, stale images, spelled-out numbers.
+- Text density per screen: 1-3 text elements maximum. If more points need communicating, split into multiple overlays with staggered reveals.
+- **No vocabulary lists**: Do not show all text at once and leave it static. Each item should appear when the speaker addresses it.
+- Between last animation and block end: if text density is high, viewer needs time to read (up to 3s). If text density is low, split the block.
+- **No overlapping overlays**: Two overlays at the same time create visual collision.
+- **Image variety**: No image should run >30s without at least one overlay transition.
 
 ### Activity Density — Recursive Self-Check
 
 **After designing EVERY overlay with 2+ items, perform this check:**
 
 1. **Compute activity coverage**: What % of the overlay's duration has active visual change?
-2. **With progressive reveals** (`step_progression`, `contrast_split`, `bullet_list`): the compiler auto-generates `item_timing` from `sentence_map.json`, so each item activates when the speaker addresses it. Coverage should be near 100%.
+2. **With progressive reveals** (`dynamic` layout with staggered `delay_frames`): the compiler auto-generates `item_timing` from `sentence_map.json`, so each item activates when the speaker addresses it. Coverage should be near 100%.
 3. **If coverage < 50%**: The visual will feel frozen. You MUST split the overlay into smaller sentence ranges OR add intermediate reveal points.
-4. **If any single item stays active > 12 seconds**: The viewer will zone out. Split into multiple overlays, or intersperse with `cinematic_body` detail blocks.
+4. **If any single item stays active > 12 seconds**: The viewer will zone out. Split into multiple overlays.
 
 **Red flags to avoid:**
-- 6 step items revealing in 6s then static for 58s → SPLIT into overview + detail blocks
-- Single `bullet_list` with 5 items all showing in 2s → Use progressive `item_timing`, let each appear when spoken
-- `stat_callout` showing a number then nothing for 20s → Follow with detail overlay
+- 6 text items all appearing in 6s then static for 58s → SPLIT into overview + detail blocks
+- Single overlay with 5 items all showing at frame 0 → Use progressive `delay_frames`, let each appear when spoken
+- A bold statement then nothing for 20s → Follow with detail overlay
+
+---
 
 ## Speech-Visual Sync Rules
 
@@ -264,7 +287,7 @@ Use Bengali numerals: ১, ২, ৩, ৪, ৫, ৬, ৭, ৮, ৯, ১০. Never
 
 ### Sync Precision Rules (critical)
 
-**The SRT-level word timing is the source of truth.** The compiler auto-generates `item_timing` with word-level precision from `sentence_map.json` (derived from `script.srt`). Every text item in a progressive layout (`step_progression`, `contrast_split`, `bullet_list`, `cinematic_body`) must activate at the exact moment the speaker begins addressing that item — not the sentence start, but the first content word that matches the item's text.
+**The SRT-level word timing is the source of truth.** The compiler auto-generates `item_timing` with word-level precision from `sentence_map.json` (derived from `script.srt`). Every text item in a `dynamic` overlay must activate at the exact moment the speaker begins addressing that item — not the sentence start, but the first content word that matches the item's text.
 
 **What the compiler does:**
 1. Matches each text item to its best sentence by word-overlap scoring
@@ -277,13 +300,92 @@ Use Bengali numerals: ১, ২, ৩, ৪, ৫, ৬, ৭, ৮, ৯, ১০. Never
 - If an item activates noticeably early or late, check the sentence_map word timings for that sentence — manually adjust the overlay's sentence range if the compiler mapped it wrong
 
 **Sync red flags:**
-- Circle appears before speaker says the topic word → sentence range ends too early
-- Stat number appears seconds after speaker says it → text item content doesn't overlap enough with sentence words
-- Contrast split items appear before speaker starts the rebuttal → sentence range needs adjustment
+- Text appears before speaker says the topic word → `delay_frames` set too early
+- Text appears seconds after speaker says it → text content doesn't overlap enough with sentence words
+- Build-up items appear before speaker starts the sequence → overlay sentence range needs adjustment
+
+---
 
 ## Image Concepts
 
 The shared concept library is at `core/image_concepts.yaml`. Available IDs: `warm_masjid`, `desert_twilight`, `white_marble`, `golden_prayer`, `fractured_stone`, `shattered_glass`, `storm_clouds`, `divine_light`, `desert_campfire`, `radiant_sunrise`. Define custom concepts inline in `design.yaml` under `image_concepts:` when needed.
+
+---
+
+## design.yaml Full Format
+
+```yaml
+meta:
+  title: "Video Title"
+  director_note: >
+    Overall mood arc description...
+
+image_concepts:
+  custom_scene: >
+    Detailed image generation prompt...
+
+branches:
+  - id: foundation
+    image: warm_masjid
+    sentence_range: [0, 15]
+    overlays:
+
+      # Dynamic overlay — fresh design per video
+      - sent: [0, 3]
+        layout: dynamic
+        summary: "Brief description of intent"
+        container_css: |
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+          align-items: center;
+          padding: 80px 120px;
+        texts:
+          - text: "Section Title"
+            css: |
+              font-family: 'Noto Sans Bengali', sans-serif;
+              font-size: 52px; font-weight: 700; color: #D4AF37;
+            delay_frames: 0
+          - text: "Body text here"
+            css: |
+              font-family: 'Noto Sans Bengali', sans-serif;
+              font-size: 40px; color: rgba(255,255,255,0.85);
+            delay_frames: 30
+
+      # verse_card overlay — the only fixed layout
+      - sent: [8, 8]
+        layout: verse_card
+        summary: "Arabic verse"
+        texts:
+          - ["Arabic text", arabic, sacred_arabic]
+
+      - sent: [9, 10]
+        layout: verse_card
+        summary: "Translation"
+        texts:
+          - ["বাংলা অনুবাদ", translation, sacred_translation]
+```
+
+### Texts Format — Two Variants
+
+**Dynamic layout (object format):**
+```yaml
+texts:
+  - text: "The text content"
+    css: |
+      font-family: 'Noto Sans Bengali', sans-serif;
+      font-size: 40px;
+      color: rgba(255,255,255,0.85);
+    delay_frames: 30
+```
+
+**verse_card layout (tuple format — unchanged):**
+```yaml
+texts:
+  - ["The text content", style, preset]
+```
+
+---
 
 ## Pipeline Commands
 
@@ -297,19 +399,24 @@ The shared concept library is at `core/image_concepts.yaml`. Available IDs: `war
 - `/images <project>` — Generate real AI images via Pollinations
 - `/render <project>` — Render final video → output.mp4
 
+---
+
 ## Common Pitfalls
 
 | Mistake | Fix |
 |---|---|
+| Using any legacy layout name other than `verse_card` | Use `dynamic` for everything else. |
 | Hand-writing start_sec/end_sec | Use `sentence_range` indices — compiler resolves from sentence_map |
 | Missing Kalima/Hadith overlays | Scan script for ALL sacred Arabic, not just Quranic references |
 | Forcing image changes by stopwatch | Images follow narrative branches, not timers |
 | Flat linear overlays, no recursion | Build tree: outline → one branch → review → deeper → review → next |
-| Generic fadeIn for all content | Match animation preset to content tone |
+| Repeating the same visual treatment across overlays | Each overlay gets a fresh CSS composition |
 | Cutting overlays mid-topic | Each overlay spans complete sentence range for the topic |
-| Uniform stagger for unequal pacing | Split into per-item overlays with exact sentence_map timing |
-| 4+ same-layout blocks consecutively | Run `/review <project>` — it catches this |
-| Arabic + translation in same block when spoken separately | Split: Arabic block → translation block. No redundancy. |
-| Using preset names as style values | Style must be a valid style value. Preset goes in 3rd slot. |
-| Grouping sentences before choosing design | Pattern FIRST → then design → then sentence range. |
-| Guessing layout for unknown pattern | Prompt the user for a design concept. Do not guess. |
+| Uniform stagger for unequal pacing | Set per-item `delay_frames` using sentence_map word timing |
+| All text appearing at once and sitting static | Use progressive `delay_frames` matched to speech |
+| Arabic + translation in same block when spoken separately | Split: Arabic verse_card block → translation verse_card block |
+| Writing Arabic from memory | Use `webfetch` for alquran.cloud API |
+| Using spelled-out Bengali number words | Use numerals: ১, ২, ৩ |
+| Not specifying font-family in CSS | Always include font-family in per-text CSS |
+| Guessing colors instead of using design standard | Reference brand/design_standard.yaml hex values |
+| Using any animation easing other than islamiq standard | Use `cubic-bezier(0.16, 1, 0.3, 1)` as documented |

@@ -1,5 +1,5 @@
 """
-core/tree_plan.py — compile design.yaml → production_plan.json
+core/tree_plan.py — compile design.yaml -> production_plan.json
 
 Usage: python -m core.tree_plan <project>
 
@@ -20,26 +20,12 @@ FR = lambda s: round(s * FPS)
 PRESETS = {
     "sacred_arabic":      {"type": "scaleIn", "dur_f": 35, "delay_f": 0,  "from_y": None},
     "sacred_translation": {"type": "fadeIn",  "dur_f": 30, "delay_f": 30, "from_y": None},
-    "section_header":     {"type": "scaleIn", "dur_f": 30, "delay_f": 0,  "from_y": None},
     "body_fade":          {"type": "fadeIn",  "dur_f": 30, "delay_f": 0,  "from_y": None},
-    "list_title":         {"type": "fadeIn",  "dur_f": 25, "delay_f": 0,  "from_y": None},
-    "list_item":          {"type": "fadeIn",  "dur_f": 25, "delay_f": 0,  "from_y": None},
-    "critique_item":      {"type": "slideUp", "dur_f": 20, "delay_f": 0,  "from_y": 30},
-    "branching_item":     {"type": "slideUp", "dur_f": 25, "delay_f": 0,  "from_y": 20},
-    "warning_header":     {"type": "scaleIn", "dur_f": 30, "delay_f": 0,  "from_y": None},
-    "dua_body":           {"type": "fadeIn",  "dur_f": 35, "delay_f": 0,  "from_y": None},
-    "step_reveal":        {"type": "slideUp", "dur_f": 25, "delay_f": 0,  "from_y": 25},
-    "left_reveal":        {"type": "slideInLeft", "dur_f": 20, "delay_f": 0, "from_y": None},
-    "right_reveal":       {"type": "slideInRight", "dur_f": 20, "delay_f": 0, "from_y": None},
-    "stat_count":         {"type": "countUp", "dur_f": 30, "delay_f": 0,  "from_y": None},
-    "question_drop":      {"type": "scaleIn", "dur_f": 35, "delay_f": 0,  "from_y": None},
-    "myth_appear":        {"type": "slideDown", "dur_f": 25, "delay_f": 0, "from_y": None},
-    "truth_reveal":       {"type": "slideUp", "dur_f": 25, "delay_f": 0,  "from_y": None},
 }
 
 
 def anim(preset_name, target_idx=0, delay_f=0):
-    p = PRESETS[preset_name].copy()
+    p = PRESETS.get(preset_name, {"type": "fadeIn", "dur_f": 30, "delay_f": 0, "from_y": None}).copy()
     return {
         "target_index": target_idx,
         "type": p["type"],
@@ -50,8 +36,11 @@ def anim(preset_name, target_idx=0, delay_f=0):
     }
 
 
-def text(txt, style="body", delay_f=0):
-    return {"text": txt, "style": style, "delay_frames": delay_f}
+def text(txt, style=None, delay_f=0):
+    d = {"text": txt, "delay_frames": delay_f}
+    if style:
+        d["style"] = style
+    return d
 
 
 def default_transition():
@@ -92,7 +81,7 @@ def get_brand_duration(name: str) -> float:
     return _probe_duration(path) if path.exists() else 0.0
 
 
-PROGRESSIVE_LAYOUTS = {"step_progression", "contrast_split", "bullet_list", "cinematic_body"}
+PROGRESSIVE_LAYOUTS = {"dynamic"}
 
 
 def _match_text_to_sentence(text_str: str, sentences: list, si: int, ei: int) -> tuple[int, float]:
@@ -167,7 +156,7 @@ def _compute_item_timing(texts_list, sentences, si, ei, overlay_start_frame):
     return timing
 
 
-# ── Compile design.yaml → production_plan.json ─────────────────────────────────
+# ── Compile design.yaml -> production_plan.json ─────────────────────────────────
 
 def compile_design(project: str) -> dict:
     """
@@ -232,17 +221,36 @@ def compile_design(project: str) -> dict:
 
             texts_list = []
             anims_list = []
+            is_dynamic = ov.get("layout") == "dynamic"
+
             for i, tdata in enumerate(ov.get("texts", [])):
-                text_str, style, preset = tdata[0], tdata[1], tdata[2]
-                base_delay = ov.get("stagger", 0)
-                d_f = base_delay + (i * ov.get("stagger_per_item", 25))
-                texts_list.append(text(text_str, style, d_f))
-                anims_list.append(anim(preset, target_idx=i, delay_f=d_f))
+                if isinstance(tdata, dict):
+                    t_obj = text(tdata["text"], None, tdata.get("delay_frames", 0))
+                    if tdata.get("css"):
+                        t_obj["css"] = tdata["css"]
+                    if tdata.get("style"):
+                        t_obj["style"] = tdata["style"]
+                    texts_list.append(t_obj)
+
+                    if is_dynamic:
+                        anims_list.append(anim("body_fade", target_idx=i, delay_f=tdata.get("delay_frames", 0)))
+                    else:
+                        anims_list.append(anim("body_fade", target_idx=i, delay_f=tdata.get("delay_frames", 0)))
+                else:
+                    # Old tuple format: ["text", style, preset]
+                    text_str, style, preset = tdata[0], tdata[1], tdata[2]
+                    base_delay = ov.get("stagger", 0)
+                    sip = ov.get("stagger_per_item", 25)
+                    d_f = base_delay + (i * sip)
+                    texts_list.append(text(text_str, style, d_f))
+                    anims_list.append(anim(preset, target_idx=i, delay_f=d_f))
 
             text_count = len(texts_list)
             item_timing = _compute_item_timing(
                 texts_list, sentences, si, ei, s_f
             ) if ov.get("layout") in PROGRESSIVE_LAYOUTS and text_count > 1 else None
+
+            container_css = ov.get("container_css") if is_dynamic else None
 
             overlay_blocks.append({
                 "id": overlay_id,
@@ -253,7 +261,8 @@ def compile_design(project: str) -> dict:
                 "layout": ov["layout"],
                 "texts": texts_list,
                 "animations": anims_list,
-                "background_css": None,
+                "background_css": ov.get("background_css"),
+                "container_css": container_css,
                 "transition_in": default_transition(),
                 "transition_out": default_transition(),
                 "style_summary": ov.get("summary", ""),
@@ -302,7 +311,7 @@ if __name__ == "__main__":
 
     out = proj / "production_plan.json"
     out.write_text(json.dumps(plan, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(f"Compiled design.yaml → production_plan.json")
+    print("Compiled design.yaml -> production_plan.json")
     if plan["meta"]["intro_seconds"] or plan["meta"]["outro_seconds"]:
         print(f"  brand: {plan['meta']['intro_seconds']:.1f}s intro + {plan['meta']['outro_seconds']:.1f}s outro")
     print(f"  {len(plan['image_layers'])} images, {len(plan['overlay_blocks'])} overlays")

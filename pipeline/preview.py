@@ -111,7 +111,7 @@ def _generate_placeholder(concept: str, out_path: Path, color: tuple[int, int, i
         img.save(out_path, "PNG")
         return True
     except Exception as e:
-        print(f"  ⚠ Placeholder generation failed: {type(e).__name__}")
+        print(f"  [warn] Placeholder generation failed: {type(e).__name__}")
         return False
 
 
@@ -141,7 +141,7 @@ def run(project: str, *, studio: bool = True):
     cfg = config.load()
     fps = cfg.get("framerate", 30)
 
-    print(f"  🖼  Generating {len(plan.get('image_layers', []))} placeholder(s)...")
+    print(f"  [img]  Generating {len(plan.get('image_layers', []))} placeholder(s)...")
 
     for idx, img in enumerate(plan.get("image_layers", [])):
         concept = img.get("concept", "")
@@ -153,32 +153,32 @@ def run(project: str, *, studio: bool = True):
         if ok:
             img["path"] = dst_name
             r, g, b = mood_color
-            print(f"    ✓ scene_{img['id']} → {dst_name}  (rgb {r},{g},{b})")
+            print(f"    [OK] scene_{img['id']} -> {dst_name}  (rgb {r},{g},{b})")
         else:
             img["path"] = None
-            print(f"    ✗ scene_{img['id']} — failed")
+            print(f"    [FAIL] scene_{img['id']} — failed")
 
     audio_src = proj / "audio.mp3"
     audio_dst = public_dir / "audio.mp3"
     if audio_src.exists():
         shutil.copy2(audio_src, audio_dst)
         plan["meta"]["audio_path"] = "audio.mp3"
-        print(f"  🎵 audio.mp3 → public/")
+        print(f"  [audio] audio.mp3 -> public/")
     else:
-        print(f"  ⚠ audio.mp3 not found — video will have no audio in preview")
+        print(f"  [warn] audio.mp3 not found — video will have no audio in preview")
 
     plan_path_pub = public_dir / "production_plan.json"
     plan_path_pub.write_text(
         json.dumps(plan, indent=2, ensure_ascii=False),
         encoding="utf-8",
     )
-    print(f"  📋 production_plan.json → public/")
+    print(f"  [plan] production_plan.json -> public/")
 
     props = {"plan": plan}
     props_path = public_dir / "props.json"
     props_path.write_text(json.dumps(props, ensure_ascii=False), encoding="utf-8")
 
-    print(f"\n  ✓ Preview files prepared in render-engine/public/")
+    print(f"\n  [OK] Preview files prepared in render-engine/public/")
 
     if not studio:
         print(f"  To preview manually, run Remotion Studio in render-engine/.")
@@ -187,7 +187,7 @@ def run(project: str, *, studio: bool = True):
     remotion_cmd = render_engine / "node_modules" / ".bin" / "remotion.cmd"
     use_npx = not remotion_cmd.exists()
 
-    print(f"\n  🎬 Launching Remotion Studio...")
+    print(f"\n  [studio] Launching Remotion Studio...")
     print(f"     Open the browser URL shown below to scrub the timeline.")
     print(f"     Text layouts, animations, timing, and audio sync are all live.")
     print(f"     (Images are mood-colored placeholders — real images come later.)")
@@ -205,10 +205,10 @@ def run(project: str, *, studio: bool = True):
     except KeyboardInterrupt:
         print("\n  Remotion Studio stopped.")
     except FileNotFoundError:
-        print("  ✗ Node.js / npx not found. Is Node.js 18+ installed?")
+        print("  [FAIL] Node.js / npx not found. Is Node.js 18+ installed?")
         print("  You can prepare files with: python run.py preview --project <name> --no-studio")
     except Exception as e:
-        print(f"  ✗ Failed to launch Remotion Studio: {type(e).__name__}")
+        print(f"  [FAIL] Failed to launch Remotion Studio: {type(e).__name__}")
 
 
 if __name__ == "__main__":

@@ -1,7 +1,8 @@
 export interface MotionText {
   text: string;
-  style: "title" | "body" | "arabic" | "translation" | "bullet" | "step" | "left" | "right" | "stat" | "question" | "myth" | "truth";
+  style?: "arabic" | "translation" | null;
   delay_frames: number;
+  css?: string | null;
 }
 
 export interface Animation {
@@ -30,18 +31,7 @@ export interface ImageLayer {
   transition_out: TransitionSpec;
 }
 
-export type LayoutName =
-  | "centered_title"
-  | "verse_card"
-  | "bullet_list"
-  | "cinematic_body"
-  | "split_panel"
-  | "minimal_body"
-  | "step_progression"
-  | "contrast_split"
-  | "stat_callout"
-  | "question_spotlight"
-  | "myth_bust";
+export type LayoutName = "verse_card" | "dynamic";
 
 export interface OverlayBlock {
   id: number;
@@ -53,6 +43,7 @@ export interface OverlayBlock {
   texts: MotionText[];
   animations: Animation[];
   background_css?: string | null;
+  container_css?: string | null;
   transition_in: TransitionSpec;
   transition_out: TransitionSpec;
   style_summary: string;

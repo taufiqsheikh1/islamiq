@@ -28,7 +28,7 @@ def load_secrets() -> dict:
     path = _root / "secrets.json"
     if not path.exists():
         raise FileNotFoundError(
-            "secrets.json not found. Copy secrets.example.json → secrets.json "
+            "secrets.json not found. Copy secrets.example.json -> secrets.json "
             "and fill in your API key."
         )
     with open(path) as f:

@@ -64,8 +64,8 @@ def sync_overlay_timings(plan: dict, sentence_map: dict) -> dict:
 def normalise_paths(plan: dict) -> dict:
     """
     Fix asset paths for Remotion's staticFile():
-    - image paths → bare filenames (e.g. 'scene_0_base.png')
-    - audio_path → 'audio.mp3'
+    - image paths -> bare filenames (e.g. 'scene_0_base.png')
+    - audio_path -> 'audio.mp3'
     """
     for img in plan.get("image_layers", []):
         if img.get("path"):
@@ -128,7 +128,7 @@ def stage_to_public(project: str) -> Path:
     # Also save normalised plan back to project
     plan_path.write_text(json.dumps(plan, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    print(f"  Staged {len(plan['image_layers'])} images + audio + plan → render-engine/public/")
+    print(f"  Staged {len(plan['image_layers'])} images + audio + plan -> render-engine/public/")
     return pub_plan
 
 

@@ -117,7 +117,7 @@ def find(project: str, word: str, chunk_idx: int | None = None,
 
     results = []
     for cf in chunk_files:
-        c_idx = int(cf.stem.split("_")[1])  # chunk_001 → 1
+        c_idx = int(cf.stem.split("_")[1])  # chunk_001 -> 1
         if chunk_idx is not None and c_idx != chunk_idx:
             continue
 
@@ -263,7 +263,7 @@ def fix(project: str, chunk_idx: int, sent_idx: int,
 
     print(f"  ✂ Cutting chunk {chunk_idx}, sentence {sent_idx}")
     print(f"     Text: {text_to_generate[:80]}...")
-    print(f"     Cut: {cut_start:.3f}s → {cut_end:.3f}s ({(old_duration):.3f}s)")
+    print(f"     Cut: {cut_start:.3f}s -> {cut_end:.3f}s ({(old_duration):.3f}s)")
 
     # ── 1. Extract parts A and C ──
     with tempfile.TemporaryDirectory() as tmp:

@@ -12,7 +12,7 @@ ElevenLabs v3 TTS clips start and end exactly at the audio boundary — no natur
 tone at sentence breaks. A short silent gap between chunks gives the narration space
 to breathe at sentence boundaries without introducing any audible processing artefacts.
 
-gap_ms is configurable in config.json → tts.chunking.gap_ms (default 250 ms).
+gap_ms is configurable in config.json -> tts.chunking.gap_ms (default 250 ms).
 Set to 0 to disable entirely and fall back to the fast stream-copy concat path.
 
 The same gap duration is fed into merge_segments so subtitle timing always matches the
@@ -148,7 +148,7 @@ def _stream_copy_concat(paths: list[Path], out_path: Path) -> None:
                "-i", str(list_path), "-c", "copy", str(out_path)]
         r = subprocess.run(cmd, capture_output=True, text=True)
         if r.returncode != 0:
-            # Mismatched MP3 framing → re-encode fallback
+            # Mismatched MP3 framing -> re-encode fallback
             cmd = ["ffmpeg", "-y", "-f", "concat", "-safe", "0",
                    "-i", str(list_path), "-c:a", "libmp3lame", "-q:a", "2", str(out_path)]
             r = subprocess.run(cmd, capture_output=True, text=True)

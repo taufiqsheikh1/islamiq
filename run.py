@@ -3,12 +3,12 @@
 islamiq — AI-Directed Video Production Pipeline
 
 Pipeline:
-  tts      script.txt → audio.mp3 + script.srt + sentence_map.json
+  tts      script.txt -> audio.mp3 + script.srt + sentence_map.json
   rejoin   Rebuild audio + srt from cached chunks (no API)
   ai-plan  AI reads sentence_map, writes production_plan.json
   preview  Placeholder images + Remotion Studio timeline review
   images   Real AI image generation from concepts
-  render   Remotion compositing → output.mp4
+  render   Remotion compositing -> output.mp4
 """
 import argparse
 import sys
@@ -28,7 +28,7 @@ def pause(msg: str):
 
 def run_step(step: str, project: str, **kwargs):
     print(f"\n{'=' * 60}")
-    print(f"  >  {step.upper()}  —  project: {project}")
+    print(f"  >  {step.upper()}  --  project: {project}")
     print(f"{'=' * 60}")
 
     if step == "tts":
@@ -144,7 +144,7 @@ def main():
         run_step("images", args.project, workers=args.workers)
         run_step("render", args.project, concurrency=args.concurrency)
 
-        print(f"\n  Pipeline complete → projects/{args.project}/output.mp4")
+        print(f"\n  Pipeline complete -> projects/{args.project}/output.mp4")
     else:
         run_step(
             args.step, args.project,

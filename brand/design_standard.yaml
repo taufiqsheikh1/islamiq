@@ -1,0 +1,162 @@
+# design_standard.yaml — islamiq channel visual language baseline
+# OpenCode reads this to internalize the aesthetic philosophy, then invents
+# unique visual treatments per video within this framework. Nothing here
+# prescribes specific layouts, shapes, or compositions — only the toolkit.
+
+identity:
+  channel: "islamiq"
+  genre: "Bengali Islamic Educational Videos (Quran-Only Perspective)"
+  url: "https://youtube.com/@islamiq"
+
+design_philosophy: >
+  The channel presents Islamic knowledge with scholarly seriousness and quiet conviction.
+  Visuals should feel like illuminated manuscript pages brought to life — structured,
+  geometric, reverent. Nothing playful, nothing flashy, nothing that feels like stock
+  motion graphics or template-based infographics.
+
+  The aesthetic draws from Islamic art traditions: geometric precision, arabesque warmth,
+  manuscript illumination (gold leaf on dark backgrounds), and architectural grandeur
+  (arches, domes, symmetry). The goal is "Truth presented with clarity and conviction."
+
+  Every video must feel hand-crafted for its specific message. No two videos should look
+  alike in their compositions, even though they share the same color palette, typefaces,
+  and tone. The layouts are invented fresh per script — not pulled from a library.
+
+  Think of yourself as an art director receiving a new manuscript each time. You study
+  the text, feel its unique voice, and design pages that serve that specific message.
+  The ink, paper, and binding are consistent. The page compositions are bespoke.
+
+typography:
+  primary:
+    family: "Noto Sans Bengali"
+    source: "Google Fonts"
+    usage: "All Bengali body text, titles, labels, captions"
+
+  arabic:
+    family: "Amiri"
+    source: "Google Fonts"
+    usage: "Quranic verses, Kalimas, Hadith text — always displayed prominently with generous spacing"
+
+  scale:
+    micro: "24px — footnotes, source citations"
+    small: "32px — secondary labels, translation"
+    body:  "40px — main narrative body text"
+    large: "52px — section titles, key statements"
+    xlarge: "64px — single impactful phrases, verse Arabic"
+    xxlarge: "80px — standalone Arabic verse callouts"
+
+colors:
+  gold:
+    hex: "#D4AF37"
+    description: "Primary accent. Sacred text headers, key terms, ornaments."
+    css: "#D4AF37"
+
+  gold_light:
+    hex: "#E8C95A"
+    description: "Hover states, gentle glow highlights."
+    css: "#E8C95A"
+
+  navy:
+    hex: "#1A2744"
+    description: "Deep authoritative background. Dividers, wrong/misguided side in contrast."
+    css: "#1A2744"
+
+  midnight:
+    hex: "#0D1117"
+    description: "Deepest background. Main canvas, cinematic darkness."
+    css: "#0D1117"
+
+  charcoal:
+    hex: "#161B22"
+    description: "Secondary background. Card surfaces, subtle elevation."
+    css: "#161B22"
+
+  amber:
+    hex: "#C47B41"
+    description: "Warmth, subtle emphasis, highlights on dark backgrounds."
+    css: "#C47B41"
+
+  crimson:
+    hex: "#8B1A1A"
+    description: "Warnings, critique, urgency. Use sparingly — only when the tone is confrontational or warning of danger."
+    css: "#8B1A1A"
+
+  cream:
+    hex: "#F5F0E8"
+    description: "Body text on dark backgrounds. Soft off-white to reduce eye strain."
+    css: "#F5F0E8"
+
+  white_translucent:
+    hex: "rgba(255, 255, 255, 0.85)"
+    description: "Standard body text. Transparent white for layering over images."
+
+  black_overlay:
+    hex: "rgba(0, 0, 0, 0.55)"
+    description: "Standard darkening overlay behind text for readability."
+
+typographic_voice:
+  title_style: >
+    Large, bold, gold or cream. Centered or top-aligned. Generous letter-spacing.
+    Text shadow for depth. Feels carved in stone, not typed.
+
+  body_style: >
+    Medium weight, cream or translucent white. High line-height (1.7–1.8).
+    Ample padding. Feels like reading a well-set book page.
+
+  arabic_style: >
+    Amiri typeface, 64–80px, gold color. Large line-height (2.0+). Always centered.
+    Feels like an illuminated manuscript — the most visually important element on screen.
+
+  emphasis_style: >
+    Gold or amber colored. Slightly larger than body. Can use subtle underline
+    or side-bar decoration. Reserved for key terms and names.
+
+animation_philosophy: >
+  Animations should feel weighty and deliberate — like a book being opened, not a
+  notification popping in. Text arrives with quiet authority.
+
+  Easing: cubic-bezier(0.16, 1, 0.3, 1) — smooth, no bounce, no spring. This is
+  the islamiq standard easing for all entrance animations.
+
+  Duration scale:
+  - Fast (0.5s / 15 frames): simple text fades, secondary elements
+  - Normal (1.0s / 30 frames): body text reveals, standard entrances
+  - Slow (1.3s / 40 frames): sacred text, section titles, dramatic reveals
+
+  Never use: bounce, elastic, overshoot, spin, or any playful easing.
+  Prefer: fade-in, subtle slide-up, scale-in (from 0.95, not 0.5).
+
+  Stagger reveals so text arrives phrase by phrase as the speaker addresses each
+  point. Never show all text at once unless it's a single unified statement.
+
+layout_philosophy: >
+  Structured and geometric. Prefer axial symmetry or balanced asymmetry. Each screen
+  should feel composed, not tossed together.
+
+  Spacing: generous. Padding minimum 80px from edges. Line height minimum 1.6.
+  One to three text elements per screen maximum — never cram.
+
+  If comparing two ideas: use spatial opposition (left/right, top/bottom).
+  If presenting a sequence: use temporal progression (items arrive in order).
+  If delivering a single truth: center it, let it breathe.
+
+  Background images are cinematic but subordinate — they set mood, not information.
+  Text always has clear contrast (dark overlay behind text).
+
+sacred_text_rules:
+  - Quranic verses: Always verse_card layout (the one fixed layout). Arabic first
+    in its own overlay, then Bengali translation in a subsequent overlay when spoken.
+  - Kalimas: Same treatment as Quranic verses — verse_card with arabic then translation.
+  - Hadith: Same treatment — verse_card.
+  - Never write Arabic from memory. Use webfetch for alquran.cloud API.
+  - The verse_card layout is the ONLY preserved layout across all videos. Its
+    visual treatment (large centered Arabic in gold, dark background, generous spacing)
+    is sacred and must never change.
+
+voice_tone_mapping:
+  authoritative_explanation: "Clean, structured, confident presentation."
+  sacred_recitation: "Reverent, spacious, gold Arabic on dark — the verse_card."
+  critique_warning: "Darker palette, crimson accents, sharper contrast."
+  gentle_closing: "Warm, amber-toned, slower pacing, softer transitions."
+  rhetorical_buildup: "Tension through sparseness — one idea at a time, pause, reveal."
+  emotional_appeal: "Warmer palette, slightly closer framing of text, more amber."

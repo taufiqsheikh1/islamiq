@@ -1,14 +1,14 @@
-"""pipeline/tts.py — script.txt → audio.mp3 + script.srt (via ElevenLabs).
+"""pipeline/tts.py — script.txt -> audio.mp3 + script.srt (via ElevenLabs).
 
 eleven_v3 has a hard 5,000-char request cap, and audio quality degrades and
 generations truncate mid-script well before that on longer inputs. ElevenLabs
 support recommends splitting into ~20-30s chunks and concatenating, so:
 
-  script.txt → core.chunker splits on Bangla sentence enders (। ॥ ? !) into
-  ~300-char pieces → one ElevenLabs call per chunk → optional prepend audio
-  prepended → chunk audio files concatenated with optional silence gaps
-  (core.audio_join) → per-chunk SRT segments offset onto a single continuous
-  timeline → audio.mp3 + script.srt.
+  script.txt -> core.chunker splits on Bangla sentence enders (। ॥ ? !) into
+  ~300-char pieces -> one ElevenLabs call per chunk -> optional prepend audio
+  prepended -> chunk audio files concatenated with optional silence gaps
+  (core.audio_join) -> per-chunk SRT segments offset onto a single continuous
+  timeline -> audio.mp3 + script.srt.
 
 Every downstream stage (planner, etc.) is unaffected — it only ever sees the
 final merged audio.mp3 + script.srt.
@@ -19,12 +19,12 @@ API returns 400 if they are sent. They are not used here.
 Gap toggle
 ----------
 gap_ms controls silence inserted between chunks:
-  0   → raw concat — no silence at all. SRT offsets are purely cumulative chunk
+  0   -> raw concat — no silence at all. SRT offsets are purely cumulative chunk
         durations. Use this to test whether ElevenLabs' own trailing space at
         sentence boundaries is sufficient (--gap-ms 0 on CLI).
-  >0  → N ms of silence inserted between every pair of chunks via ffmpeg.
+  >0  -> N ms of silence inserted between every pair of chunks via ffmpeg.
 
-Configure in config.json → tts.chunking.gap_ms (default 250).
+Configure in config.json -> tts.chunking.gap_ms (default 250).
 Override per-run via --gap-ms N on the CLI.
 
 Prepend audio
@@ -36,7 +36,7 @@ be trimmed to match the audio (use `python trim.py` for that).
 
 Keep-chunks toggle
 ------------------
-Chunks are kept by default (config.json → tts.chunking.keep_chunks: true).
+Chunks are kept by default (config.json -> tts.chunking.keep_chunks: true).
 This lets you listen to individual chunk_NNN.mp3 files to determine whether a
 truncation is ElevenLabs-side (inside the chunk itself) or a join artefact.
 Set keep_chunks: false to auto-delete after a successful join.
@@ -84,7 +84,7 @@ def run(project: str, keep_chunks: bool = False, gap_ms_override: int | None = N
     # 1. Chunk the script
     # ------------------------------------------------------------------
     chunks = chunker.chunk_script(text, target_chars=target_chars, hard_max_chars=hard_max)
-    print(f"  📄 {len(text)} characters → {len(chunks)} chunk(s) "
+    print(f"  [text] {len(text)} characters -> {len(chunks)} chunk(s) "
           f"(~{target_chars} chars target, gap: {gap_label})")
 
     chunk_dir = proj / "_tts_chunks"
@@ -106,7 +106,7 @@ def run(project: str, keep_chunks: bool = False, gap_ms_override: int | None = N
                 f"prepend_audio.mp3 found but prepend_audio.srt is missing in {proj}. "
                 "Trim your SRT to match the audio with `python trim.py` then retry."
             )
-        print(f"  📎 prepend_audio.mp3 found — will prepend before generated chunks")
+        print(f"  [prepend] prepend_audio.mp3 found -- will prepend before generated chunks")
         prepend_segments = srt_module.parse(prepend_srt)
         prepend_segs_normalised = [
             {"text": s["text"], "start": s["start"], "end": s["end"]}
@@ -121,7 +121,7 @@ def run(project: str, keep_chunks: bool = False, gap_ms_override: int | None = N
     # 3. ElevenLabs call per chunk
     # ------------------------------------------------------------------
     for i, chunk_text in enumerate(chunks, start=1):
-        print(f"  🎙️  Chunk {i}/{len(chunks)} ({len(chunk_text)} chars)"
+        print(f"  [gen]  Chunk {i}/{len(chunks)} ({len(chunk_text)} chars)"
               + f" — calling ElevenLabs ({tts_cfg['model_id']})...")
 
         response = elevenlabs.synthesize_with_timestamps(chunk_text)
@@ -159,7 +159,7 @@ def run(project: str, keep_chunks: bool = False, gap_ms_override: int | None = N
     # ------------------------------------------------------------------
     all_paths = chunk_audio_paths   # prepend (if any) + generated chunks
 
-    print(f"  🔗 Concatenating {len(all_paths)} file(s) → audio.mp3 "
+    print(f"  [join] Concatenating {len(all_paths)} file(s) -> audio.mp3 "
           f"(gap: {gap_label})...")
 
     tmp_dir_arg = chunk_dir if keep_chunks else None
@@ -169,7 +169,7 @@ def run(project: str, keep_chunks: bool = False, gap_ms_override: int | None = N
         gap_ms=gap_ms,
         _tmp_dir=tmp_dir_arg,
     )
-    print("  ✓ audio.mp3 written")
+    print("  [OK] audio.mp3 written")
 
     # ------------------------------------------------------------------
     # 5. Merge SRT segments onto the global timeline
@@ -192,7 +192,7 @@ def run(project: str, keep_chunks: bool = False, gap_ms_override: int | None = N
     ]
 
     if keep_chunks:
-        print(f"  📁 Chunks kept in {chunk_dir.relative_to(proj.parent)}/")
+        print(f"  [keep] Chunks kept in {chunk_dir.relative_to(proj.parent)}/")
     else:
         for p in generated_chunk_paths:
             p.unlink(missing_ok=True)
@@ -203,7 +203,7 @@ def run(project: str, keep_chunks: bool = False, gap_ms_override: int | None = N
             pass
 
     total_duration = segments[-1]["end"] if segments else 0.0
-    print(f"  ✓ script.srt → {len(segments)} segments, {total_duration:.1f}s total")
+    print(f"  [OK] script.srt -> {len(segments)} segments, {total_duration:.1f}s total")
 
 
 
@@ -263,7 +263,7 @@ def rejoin(project: str, gap_ms_override: int | None = None):
             "Re-run `tts` to regenerate them."
         )
 
-    print(f"  🔎 Found {len(chunk_audio_files)} chunk(s) in _tts_chunks/")
+    print(f"  [found] Found {len(chunk_audio_files)} chunk(s) in _tts_chunks/")
 
     # ------------------------------------------------------------------
     # 2. Load per-chunk alignment JSON to rebuild SRT segments
@@ -281,7 +281,7 @@ def rejoin(project: str, gap_ms_override: int | None = None):
             raise FileNotFoundError(
                 f"prepend_audio.mp3 found but prepend_audio.srt missing in {proj}."
             )
-        print(f"  📎 prepend_audio.mp3 found — will prepend before chunks")
+        print(f"  [prepend] prepend_audio.mp3 found — will prepend before chunks")
         prepend_segs = srt_module.parse(prepend_srt)
         chunk_audio_paths.append(prepend_audio)
         chunk_segment_lists.append([
@@ -309,7 +309,7 @@ def rejoin(project: str, gap_ms_override: int | None = None):
     # ------------------------------------------------------------------
     # 3. Concatenate audio
     # ------------------------------------------------------------------
-    print(f"  🔗 Concatenating {len(chunk_audio_paths)} file(s) → audio.mp3 "
+    print(f"  [join] Concatenating {len(chunk_audio_paths)} file(s) -> audio.mp3 "
           f"(gap: {gap_label})...")
 
     raw_durations = audio_join.concat_audio(
@@ -317,7 +317,7 @@ def rejoin(project: str, gap_ms_override: int | None = None):
         gap_ms=gap_ms,
         _tmp_dir=chunk_dir,
     )
-    print("  ✓ audio.mp3 written")
+    print("  [OK] audio.mp3 written")
 
     # ------------------------------------------------------------------
     # 4. Rebuild SRT
@@ -331,7 +331,7 @@ def rejoin(project: str, gap_ms_override: int | None = None):
     srt_path.write_text(srt_text, encoding="utf-8")
 
     total_duration = merged[-1]["end"] if merged else 0.0
-    print(f"  ✓ script.srt → {len(merged)} segments, {total_duration:.1f}s total")
+    print(f"  [OK] script.srt -> {len(merged)} segments, {total_duration:.1f}s total")
 
 
 

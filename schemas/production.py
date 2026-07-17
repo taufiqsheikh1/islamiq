@@ -8,23 +8,10 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
-Modality = Literal["STATIC_IMAGE", "HTML_ONLY", "HYBRID_HTML"]
-TextStyle = Literal["title", "body", "arabic", "translation", "bullet", "step", "left", "right", "stat", "question", "myth", "truth"]
+TextStyle = Literal["arabic", "translation"]
 AnimationType = Literal["fadeIn", "slideUp", "slideDown", "scaleIn", "typewriter", "countUp", "strikeThrough", "slideInLeft", "slideInRight"]
 TransitionType = Literal["cut", "fade"]
-LayoutName = Literal[
-    "centered_title",
-    "verse_card",
-    "bullet_list",
-    "cinematic_body",
-    "split_panel",
-    "minimal_body",
-    "step_progression",
-    "contrast_split",
-    "stat_callout",
-    "question_spotlight",
-    "myth_bust",
-]
+LayoutName = Literal["verse_card", "dynamic"]
 
 
 class TransitionSpec(BaseModel):
@@ -33,7 +20,6 @@ class TransitionSpec(BaseModel):
 
 
 class ImageLayer(BaseModel):
-    """One image on the timeline. Independent of overlays."""
     id: int
     start_frame: int
     duration_frames: int
@@ -47,8 +33,9 @@ class ImageLayer(BaseModel):
 
 class MotionText(BaseModel):
     text: str
-    style: TextStyle = "body"
+    style: TextStyle | None = None
     delay_frames: int = 0
+    css: str | None = None
 
 
 class Animation(BaseModel):
@@ -61,16 +48,16 @@ class Animation(BaseModel):
 
 
 class OverlayBlock(BaseModel):
-    """One overlay block on the timeline. Independent of images."""
     id: int
     start_frame: int
     duration_frames: int
     start_sec: float
     end_sec: float
-    layout: LayoutName = "minimal_body"
+    layout: LayoutName = "dynamic"
     texts: list[MotionText] = Field(default_factory=list)
     animations: list[Animation] = Field(default_factory=list)
     background_css: str | None = None
+    container_css: str | None = None
     transition_in: TransitionSpec = Field(default_factory=TransitionSpec)
     transition_out: TransitionSpec = Field(default_factory=TransitionSpec)
     style_summary: str = ""

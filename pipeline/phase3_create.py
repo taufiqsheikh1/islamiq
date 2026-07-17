@@ -27,10 +27,10 @@ def _generate_one(scene_id: int, concept: str, out_path: Path,
     for attempt in range(1, retries + 1):
         if image_gen.generate(concept, out_path, aspect_ratio=aspect_ratio):
             return scene_id, True
-        print(f"  ⚠ Image {scene_id} failed (attempt {attempt}/{retries})")
+        print(f"  [warn] Image {scene_id} failed (attempt {attempt}/{retries})")
 
     if provider != "placeholder":
-        print(f"  🖼️  Falling back to placeholder for image {scene_id}")
+        print(f"  [img]️  Falling back to placeholder for image {scene_id}")
         if image_gen.generate_placeholder(concept, out_path):
             return scene_id, True
     return scene_id, False
@@ -58,10 +58,10 @@ def run(project: str, *, max_workers: int = 1) -> list[Path]:
         tasks.append((img.id, img.concept, out_path))
 
     if not tasks:
-        print("  🖼️  No images required.")
+        print("  [img]️  No images required.")
         return []
 
-    print(f"  🖼️  Generating {len(tasks)} image(s) (max_workers={max_workers})...")
+    print(f"  [img]️  Generating {len(tasks)} image(s) (max_workers={max_workers})...")
     generated: list[Path] = []
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         futures = {
@@ -74,11 +74,11 @@ def run(project: str, *, max_workers: int = 1) -> list[Path]:
                 _, ok = future.result()
                 if ok:
                     generated.append(out)
-                    print(f"  ✓ Image {sid} -> {out.name}")
+                    print(f"  [OK] Image {sid} -> {out.name}")
                 else:
-                    print(f"  ✗ Image {sid} failed after retries")
+                    print(f"  [FAIL] Image {sid} failed after retries")
             except Exception as e:
-                print(f"  ✗ Image {sid} error: {type(e).__name__}")
+                print(f"  [FAIL] Image {sid} error: {type(e).__name__}")
 
     # Update plan with generated paths
     img_paths = {img.id: f"assets/scene_{img.id}_base.png" for img in plan.image_layers}
@@ -90,7 +90,7 @@ def run(project: str, *, max_workers: int = 1) -> list[Path]:
         encoding="utf-8",
     )
 
-    print(f"  ✓ {len(generated)}/{len(tasks)} image(s) ready")
+    print(f"  [OK] {len(generated)}/{len(tasks)} image(s) ready")
     return generated
 
 

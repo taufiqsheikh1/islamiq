@@ -23,7 +23,7 @@ def _mix_bgm(output_path: Path, project_dir: Path) -> None:
         return
 
     mixed = output_path.with_suffix(".bgm.mp4")
-    print(f"  🎵 Mixing background music ({bgm_path.name}) at 20% volume...")
+    print(f"  [BGM] Mixing background music ({bgm_path.name}) at 20% volume...")
     subprocess.run(
         ["ffmpeg",
          "-i", str(output_path),
@@ -35,7 +35,7 @@ def _mix_bgm(output_path: Path, project_dir: Path) -> None:
     )
     output_path.unlink()
     mixed.rename(output_path)
-    print(f"  ✓ BGM mixed")
+    print(f"  [OK] BGM mixed")
 
 
 def _concat_brand(output_path: Path, plan: dict) -> None:
@@ -72,7 +72,7 @@ def _concat_brand(output_path: Path, plan: dict) -> None:
     list_path.unlink(missing_ok=True)
     output_path.unlink(missing_ok=True)
     final.rename(output_path)
-    print(f"  ✓ Brand stitched: {has_intro}+main+{has_outro}")
+    print(f"  [OK] Brand stitched: {has_intro}+main+{has_outro}")
 
 
 def run(project: str, *, concurrency: int | None = None) -> Path:
@@ -134,7 +134,7 @@ def run(project: str, *, concurrency: int | None = None) -> Path:
     if concurrency:
         cmd.append(f"--concurrency={concurrency}")
 
-    print(f"  🎥 Spawning Remotion render for '{project}'...")
+    print(f"  [render] Spawning Remotion render for '{project}'...")
     print(f"     {' '.join(cmd)}")
 
     try:
@@ -151,7 +151,7 @@ def run(project: str, *, concurrency: int | None = None) -> Path:
     _mix_bgm(output_path, proj)
     _concat_brand(output_path, plan)
 
-    print(f"  ✓ output.mp4 written -> {output_path}")
+    print(f"  [OK] output.mp4 written -> {output_path}")
     return output_path
 
 

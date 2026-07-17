@@ -27,4 +27,4 @@ Analyze the output for these issue categories, ordered by severity:
 
 6. **Missing sacred text** — Check that every Quranic reference, Kalima recitation, and Hadith quote in script.txt has a corresponding overlay block in production_plan.json.
 
-Return a concise report. For each issue, suggest the exact fix in design.yaml terms (e.g., "change overlay #5 layout from centered_title to verse_card").
+Return a concise report. For each issue, suggest the exact fix in design.yaml terms (e.g., "split overlay #3 into two dynamic blocks" or "add verse_card for the Quranic verse at sentence 8").

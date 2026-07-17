@@ -86,7 +86,7 @@ def trim_srt(src: Path, dst: Path, at_sec: float) -> None:
         lines.append("")
 
     dst.write_text("\n".join(lines), encoding="utf-8")
-    print(f"  ✓ {dst.name} → {len(kept)} segments kept (cut at {at_sec}s)")
+    print(f"  ✓ {dst.name} -> {len(kept)} segments kept (cut at {at_sec}s)")
 
 
 def _fmt_ts(seconds: float) -> str:
