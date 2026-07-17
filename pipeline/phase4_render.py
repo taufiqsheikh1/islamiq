@@ -16,6 +16,28 @@ ROOT = Path(__file__).parent.parent
 BRAND_DIR = ROOT / "brand"
 
 
+def _mix_bgm(output_path: Path, project_dir: Path) -> None:
+    """Mix optional background music at low volume via FFmpeg."""
+    bgm_path = project_dir / "bgm.mp3"
+    if not bgm_path.exists():
+        return
+
+    mixed = output_path.with_suffix(".bgm.mp4")
+    print(f"  🎵 Mixing background music ({bgm_path.name}) at 20% volume...")
+    subprocess.run(
+        ["ffmpeg",
+         "-i", str(output_path),
+         "-i", str(bgm_path),
+         "-filter_complex", "[1:a]volume=0.20[bgm];[0:a][bgm]amix=inputs=2:duration=first",
+         "-c:v", "copy",
+         "-y", str(mixed)],
+        check=True, capture_output=True,
+    )
+    output_path.unlink()
+    mixed.rename(output_path)
+    print(f"  ✓ BGM mixed")
+
+
 def _concat_brand(output_path: Path, plan: dict) -> None:
     """Prepend intro.mp4 and append outro.mp4 from brand/ via FFmpeg."""
     intro = BRAND_DIR / "intro.mp4"
@@ -126,6 +148,7 @@ def run(project: str, *, concurrency: int | None = None) -> Path:
     finally:
         Path(props_path).unlink(missing_ok=True)
 
+    _mix_bgm(output_path, proj)
     _concat_brand(output_path, plan)
 
     print(f"  ✓ output.mp4 written -> {output_path}")
