@@ -24,13 +24,18 @@ def _generate_one(scene_id: int, concept: str, out_path: Path,
     cfg = config.load()["image_gen"]
     provider = cfg.get("provider", "placeholder")
 
+    # Skip if file already exists (shared image from another branch)
+    if out_path.exists():
+        print(f"  [skip] Image {scene_id} exists — shared, reusing")
+        return scene_id, True
+
     for attempt in range(1, retries + 1):
-        if image_gen.generate(concept, out_path, aspect_ratio=aspect_ratio):
+        if image_gen.generate(concept, out_path, aspect_ratio=aspect_ratio, seed=scene_id):
             return scene_id, True
         print(f"  [warn] Image {scene_id} failed (attempt {attempt}/{retries})")
 
     if provider != "placeholder":
-        print(f"  [img]️  Falling back to placeholder for image {scene_id}")
+        print(f"  [img]  Falling back to placeholder for image {scene_id}")
         if image_gen.generate_placeholder(concept, out_path):
             return scene_id, True
     return scene_id, False
@@ -61,7 +66,7 @@ def run(project: str, *, max_workers: int = 1) -> list[Path]:
         print("  [img]️  No images required.")
         return []
 
-    print(f"  [img]️  Generating {len(tasks)} image(s) (max_workers={max_workers})...")
+    print(f"  [img]  Generating {len(tasks)} image(s) (max_workers={max_workers})...")
     generated: list[Path] = []
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         futures = {
@@ -91,6 +96,17 @@ def run(project: str, *, max_workers: int = 1) -> list[Path]:
     )
 
     print(f"  [OK] {len(generated)}/{len(tasks)} image(s) ready")
+
+    # Write consolidated prompts backup
+    prompts_lines = []
+    for img in plan.image_layers:
+        if img.concept:
+            prompts_lines.append(f"scene_{img.id}: {img.concept}")
+    if prompts_lines:
+        prompts_path = assets_dir / "_prompts.txt"
+        prompts_path.write_text("\n\n".join(prompts_lines), encoding="utf-8")
+        print(f"  [prompts] {len(prompts_lines)} prompts -> _prompts.txt")
+
     return generated
 
 

@@ -116,35 +116,53 @@ def run(project: str, keep_chunks: bool = False, gap_ms_override: int | None = N
         chunk_segment_lists.append(prepend_segs_normalised)
 
     # ------------------------------------------------------------------
-    # 3. ElevenLabs call per chunk, with context fields
+    # 3. ElevenLabs call per chunk (verify-and-resume: only skip if text matches)
     # ------------------------------------------------------------------
-    # 3. ElevenLabs call per chunk
-    # ------------------------------------------------------------------
+    import json as _json
+
     for i, chunk_text in enumerate(chunks, start=1):
-        print(f"  [gen]  Chunk {i}/{len(chunks)} ({len(chunk_text)} chars)"
-              + f" — calling ElevenLabs ({tts_cfg['model_id']})...")
-
-        response = elevenlabs.synthesize_with_timestamps(chunk_text)
-        if response is None:
-            raise RuntimeError(
-                f"ElevenLabs TTS call failed after retries on chunk {i}/{len(chunks)}."
-            )
-
-        alignment  = response.get("alignment")
-        audio_b64  = response.get("audio_base64")
-        if alignment is None or audio_b64 is None:
-            raise RuntimeError(
-                f"ElevenLabs response missing 'alignment' or 'audio_base64' (chunk {i})."
-            )
-
         chunk_audio_path = chunk_dir / f"chunk_{i:03d}.mp3"
-        elevenlabs.save_audio(audio_b64, chunk_audio_path)
-        chunk_audio_paths.append(chunk_audio_path)
+        align_path       = chunk_dir / f"chunk_{i:03d}.json"
 
-        # Save alignment JSON so `rejoin` can rebuild SRT without re-calling ElevenLabs
-        import json as _json
-        align_path = chunk_dir / f"chunk_{i:03d}.json"
-        align_path.write_text(_json.dumps(alignment, ensure_ascii=False), encoding="utf-8")
+        # Verify saved text matches current chunk. If config changed
+        # between runs (different target_chars), the same index covers
+        # different text — skip would produce garbled audio.
+        can_resume = False
+        if chunk_audio_path.exists() and align_path.exists():
+            saved_data  = _json.loads(align_path.read_text(encoding="utf-8"))
+            saved_chars = "".join(saved_data.get("characters", []))
+            if saved_chars.strip() == chunk_text.strip():
+                can_resume = True
+            else:
+                print(
+                    f"  [warn] Chunk {i}/{len(chunks)} text differs from saved "
+                    f"(config may have changed). Regenerating instead of reusing."
+                )
+
+        if can_resume:
+            print(f"  [skip] Chunk {i}/{len(chunks)} — already generated, reusing")
+            alignment = _json.loads(align_path.read_text(encoding="utf-8"))
+        else:
+            print(f"  [gen]  Chunk {i}/{len(chunks)} ({len(chunk_text)} chars)"
+                  + f" — calling ElevenLabs ({tts_cfg['model_id']})...")
+
+            response = elevenlabs.synthesize_with_timestamps(chunk_text)
+            if response is None:
+                raise RuntimeError(
+                    f"ElevenLabs TTS call failed after retries on chunk {i}/{len(chunks)}."
+                )
+
+            alignment  = response.get("alignment")
+            audio_b64  = response.get("audio_base64")
+            if alignment is None or audio_b64 is None:
+                raise RuntimeError(
+                    f"ElevenLabs response missing 'alignment' or 'audio_base64' (chunk {i})."
+                )
+
+            elevenlabs.save_audio(audio_b64, chunk_audio_path)
+            align_path.write_text(_json.dumps(alignment, ensure_ascii=False), encoding="utf-8")
+
+        chunk_audio_paths.append(chunk_audio_path)
 
         words    = audio_fix.characters_to_words(alignment)
         segments = _words_to_segments(

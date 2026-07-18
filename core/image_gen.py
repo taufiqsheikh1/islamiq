@@ -45,9 +45,11 @@ def build_full_prompt(prompt: str, aspect_ratio: str | None = None,
     return f"{clean_prompt}\n\n{' '.join(suffix_parts)}"
 
 
-def generate(prompt: str, out_path: Path, aspect_ratio: str | None = None) -> bool:
+def generate(prompt: str, out_path: Path, aspect_ratio: str | None = None,
+             seed: int | None = None) -> bool:
     """
     Generate an image from a prompt, save to out_path.
+    seed ensures distinct images for identical prompts across scenes.
     Returns True on success.
     """
     cfg = load()["image_gen"]
@@ -60,7 +62,7 @@ def generate(prompt: str, out_path: Path, aspect_ratio: str | None = None) -> bo
     elif provider == "huggingface":
         return _generate_huggingface(prompt, out_path, cfg, aspect_ratio)
     elif provider == "pollinations":
-        return _generate_pollinations(prompt, out_path, cfg, aspect_ratio)
+        return _generate_pollinations(prompt, out_path, cfg, aspect_ratio, seed)
     elif provider == "nano_banana":
         return _generate_nano_banana(prompt, out_path, cfg, aspect_ratio)
     else:
@@ -78,7 +80,7 @@ _POLLINATIONS_WAIT_SEC = 6.0  # seconds between requests to avoid 429
 
 
 def _generate_pollinations(prompt: str, out_path: Path, cfg: dict,
-                           aspect_ratio: str | None) -> bool:
+                           aspect_ratio: str | None, seed: int | None = None) -> bool:
     """Generate via Pollinations.AI — free, no API key, anonymous access.
 
     GET https://image.pollinations.ai/prompt/{prompt}
@@ -88,8 +90,6 @@ def _generate_pollinations(prompt: str, out_path: Path, cfg: dict,
     model = cfg.get("pollinations_model", "flux")
     dims = _aspect_to_dims(aspect_ratio, cfg)
 
-    # Prepend quality keywords since Pollinations doesn't use FLUX's native
-    # prompt structure — good prompts = good images.
     quality = (
         "cinematic, photorealistic, highly detailed, professional lighting, "
         "warm atmosphere, 8K, sharp focus, beautiful composition"
@@ -97,6 +97,7 @@ def _generate_pollinations(prompt: str, out_path: Path, cfg: dict,
     full_prompt = f"{quality}. {build_full_prompt(prompt, aspect_ratio, provider='pollinations')}"
 
     url = "https://image.pollinations.ai/prompt/" + quote(full_prompt)
+    image_seed = seed if seed is not None else (hash(prompt) & 0xFFFFFFFF)
     params = {
         "width": dims["w"],
         "height": dims["h"],
@@ -104,7 +105,7 @@ def _generate_pollinations(prompt: str, out_path: Path, cfg: dict,
         "nologo": "true",
         "enhance": "true",
         "safe": "true",
-        "seed": str(hash(prompt) & 0xFFFFFFFF),
+        "seed": str(image_seed),
     }
 
     for attempt in range(cfg.get("retries", 3)):

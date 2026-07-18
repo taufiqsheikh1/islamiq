@@ -189,10 +189,34 @@ def compile_design(project: str) -> dict:
     overlay_blocks = []
     overlay_id = 0
 
+    # Track image assignments: branch_id -> (scene_index, scene_path)
+    image_assignments: dict = {}
+
     for branch in branches:
-        bi = branch.get("image_id", len(image_layers))
-        concept_key = branch["image"]
-        concept_text = concepts.get(concept_key, concept_key)
+        branch_id = branch["id"]
+
+        if "image_prompt" in branch:
+            # New unique image — craft its own layer
+            bi = len(image_layers)
+            concept_text = str(branch["image_prompt"]).strip()
+            scene_path = f"assets/scene_{bi}_base.png"
+            image_assignments[branch_id] = (bi, scene_path)
+        elif "image" in branch:
+            # Share another branch's image
+            ref_id = branch["image"]
+            if ref_id not in image_assignments:
+                raise ValueError(
+                    f"Branch '{branch_id}' references image of '{ref_id}' "
+                    f"but '{ref_id}' hasn't been assigned an image yet. "
+                    f"Ensure referenced branches come first in design.yaml."
+                )
+            bi, scene_path = image_assignments[ref_id]
+            concept_text = ""
+        else:
+            raise ValueError(
+                f"Branch '{branch_id}' has neither 'image_prompt' nor 'image'. "
+                f"Each branch must specify one."
+            )
 
         si_branch, ei_branch = branch["sentence_range"]
         s_img = sentences[si_branch]["start_sec"]
@@ -207,7 +231,7 @@ def compile_design(project: str) -> dict:
             "start_sec": round(s_img, 3),
             "end_sec": round(e_img, 3),
             "concept": concept_text,
-            "path": f"assets/scene_{bi}_base.png",
+            "path": scene_path,
             "transition_in": default_transition(),
             "transition_out": default_transition(),
         })
