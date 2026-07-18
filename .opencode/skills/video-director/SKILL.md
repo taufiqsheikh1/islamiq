@@ -92,9 +92,19 @@ Pick one **leaf image node** (deepest unexpanded node in the tree). Work on it c
 | `python -m core.review_plan <project>` | Run automated review |
 | `python -m core.plan_tools <project> sync` | Sync overlay timings |
 | `python run.py preview --project <project> --no-studio` | Generate placeholders + prepare preview |
-| `python -m core.plan_tools <project> stage` | Copy to render-engine/public/ |
+| `python -m core.plan_tools <project> stage` | Copy to render-engine/public/ (auto-cleans stale images) |
 | `python run.py images --project <project> --workers 1` | Generate AI images |
-| `python run.py render --project <project>` | Render final video |
+| `python run.py render --project <project>` | Render final video (auto-stitches brand intro/outro) |
+
+## Brand Video Notes
+
+Brand intro/outro live in `brand/intro.mp4` and `brand/outro.mp4`. They are:
+- Auto-transcoded to match the main video specs (resolution, fps, codec) on first render
+- Cached in `brand/.cache/` for reuse across projects
+- Stitched using the FFmpeg `concat` FILTER (not demuxer) to guarantee correct PTS timing
+- Skipped entirely if the source files don't exist
+
+If you update the source brand MP4s, **delete `brand/.cache/`** to force re-transcoding.
 
 ---
 

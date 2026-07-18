@@ -38,8 +38,33 @@ def _mix_bgm(output_path: Path, project_dir: Path) -> None:
     print(f"  [OK] BGM mixed")
 
 
+def _transcode_brand(src: Path, cache_dir: Path, fps: int, width: int, height: int) -> Path:
+    """Transcode brand video to match main video specs, cache for reuse."""
+    dst = cache_dir / f"{src.stem}_{width}x{height}_{fps}fps.mp4"
+    if dst.exists():
+        return dst
+    print(f"  [brand] Transcoding {src.name} to {width}x{height} @ {fps}fps...")
+    subprocess.run(
+        ["ffmpeg",
+         "-i", str(src),
+         "-vf", f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps}",
+         "-c:v", "libx264", "-preset", "fast", "-crf", "20",
+         "-pix_fmt", "yuv420p",
+         "-c:a", "aac", "-b:a", "128k",
+         "-y", str(dst)],
+        check=True, capture_output=True,
+    )
+    print(f"  [brand] Cached: {dst.name}")
+    return dst
+
+
 def _concat_brand(output_path: Path, plan: dict) -> None:
-    """Prepend intro.mp4 and append outro.mp4 from brand/ via FFmpeg."""
+    """Prepend intro.mp4 and append outro.mp4 from brand/ via FFmpeg.
+
+    Transcodes brand videos to match main video specs (resolution, fps, codec)
+    before concatenating, so the output is a seamless single file.
+    """
     intro = BRAND_DIR / "intro.mp4"
     outro = BRAND_DIR / "outro.mp4"
     has_intro = intro.exists()
@@ -48,28 +73,48 @@ def _concat_brand(output_path: Path, plan: dict) -> None:
     if not has_intro and not has_outro:
         return
 
-    concat_lines = []
-    if has_intro:
-        concat_lines.append(f"file '{intro}'")
-    concat_lines.append(f"file '{output_path}'")
-    if has_outro:
-        concat_lines.append(f"file '{outro}'")
+    fps = plan.get("meta", {}).get("fps", 30)
+    res = plan.get("meta", {}).get("resolution", {})
+    width = res.get("width", 1920)
+    height = res.get("height", 1080)
 
-    list_path = output_path.with_suffix(".concat.txt")
-    list_path.write_text("\n".join(concat_lines), encoding="utf-8")
+    cache_dir = BRAND_DIR / ".cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+
+    inputs = []
+    filter_parts = []
+    stream_idx = 0
+    if has_intro:
+        intro_fixed = _transcode_brand(intro, cache_dir, fps, width, height)
+        inputs.extend(["-i", str(intro_fixed)])
+        filter_parts.append(f"[{stream_idx}:v][{stream_idx}:a]")
+        stream_idx += 1
+    inputs.extend(["-i", str(output_path)])
+    filter_parts.append(f"[{stream_idx}:v][{stream_idx}:a]")
+    stream_idx += 1
+    if has_outro:
+        outro_fixed = _transcode_brand(outro, cache_dir, fps, width, height)
+        inputs.extend(["-i", str(outro_fixed)])
+        filter_parts.append(f"[{stream_idx}:v][{stream_idx}:a]")
+        stream_idx += 1
+
+    n = stream_idx  # total input count
+    filter_str = "".join(filter_parts) + f"concat=n={n}:v=1:a=1[outv][outa]"
 
     final = output_path.with_suffix(".branded.mp4")
 
-    print(f"  Stitching brand intro/outro via FFmpeg...")
+    print(f"  Stitching brand intro/outro via FFmpeg (concat filter)...")
     subprocess.run(
-        ["ffmpeg", "-f", "concat", "-safe", "0",
-         "-i", str(list_path),
-         "-c", "copy",
-         "-y", str(final)],
+        ["ffmpeg"] + inputs +
+         ["-filter_complex", filter_str,
+          "-map", "[outv]", "-map", "[outa]",
+          "-c:v", "libx264", "-preset", "fast", "-crf", "18",
+          "-c:a", "aac", "-b:a", "192k",
+          "-pix_fmt", "yuv420p",
+          "-y", str(final)],
         check=True, capture_output=True,
     )
 
-    list_path.unlink(missing_ok=True)
     output_path.unlink(missing_ok=True)
     final.rename(output_path)
     print(f"  [OK] Brand stitched: {has_intro}+main+{has_outro}")
@@ -102,7 +147,7 @@ def run(project: str, *, concurrency: int | None = None) -> Path:
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
     for img in plan.get("image_layers", []):
         if img.get("path"):
-            src = proj / img["path"]
+            src = proj / "assets" / img["path"]
             if src.exists():
                 dst_name = f"scene_{img['id']}_base.png"
                 shutil.copy2(src, public_dir / dst_name)

@@ -30,7 +30,8 @@ You are the director. Do the following autonomously — don't ask the user to ru
 islamiq/
 ├── brand/                  # Shared intro/outro for every video
 │   ├── intro.mp4           #   (optional — skipped if absent)
-│   └── outro.mp4           #   (optional — skipped if absent)
+│   ├── outro.mp4           #   (optional — skipped if absent)
+│   └── .cache/             #   Auto-transcoded cache (1920×1080, 30fps, yuv420p)
 └── projects/<name>/
     ├── script.txt              # Bengali narration
     ├── audio.mp3               # TTS audio

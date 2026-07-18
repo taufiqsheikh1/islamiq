@@ -105,6 +105,10 @@ def stage_to_public(project: str) -> Path:
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
     plan = normalise_paths(plan)
 
+    # Clean stale scene images before copying new ones
+    for f in public.glob("scene_*_base.png"):
+        f.unlink()
+
     # Copy real images, fall back to placeholders
     for img in plan.get("image_layers", []):
         src = proj / "assets" / f"scene_{img['id']}_base.png"
