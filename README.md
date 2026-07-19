@@ -27,10 +27,22 @@ python -m core.plan_tools <name> stage
 python run.py render --project <name>
 ```
 
+### GUI — Audio Fixer
+
+A browser-based tool for surgically correcting TTS audio. Double-click a sentence to mark it for regeneration, edit script text inline, then Generate to run ElevenLabs on just the selected chunks.
+
+```
+start.bat              # Double-click to launch
+http://localhost:8765   # Opens in browser
+```
+
+See [`gui/README.md`](./gui/README.md) for full documentation.
+
 ### Tools
 
 | Tool | Purpose |
 |------|---------|
+| `gui/server.py` | Browser GUI for audio fixing (launched via `start.bat`) |
 | `core/sentence_map.py` | SRT → sentence-level timestamps |
 | `core/tree_plan.py` | Compiles design_tree.md → production_plan.json |
 | `core/plan_tools.py` | Sync timings, stage assets, validate plans |
