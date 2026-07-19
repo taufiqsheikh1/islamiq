@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Audio Fixer — islamiq</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="header">
+    <div class="header-left">
+      <a href="/" class="back-link">&larr; Projects</a>
+      <span class="header-title">Audio Fixer</span>
+      <span id="project-label" class="header-project"></span>
+    </div>
+    <div class="header-right">
+      <span id="stats-label"></span>
+    </div>
+  </header>
+
+  <main id="script-pane">
+    <div id="loading">Loading script...</div>
+    <div id="script-content"></div>
+  </main>
+
+  <!-- Context menu -->
+  <div id="ctx-menu" class="ctx-menu hidden">
+    <button id="ctx-edit" class="ctx-btn" title="Edit text">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+        <path d="M2 13.5L2 11.5L9.5 4L11.5 6L4 13.5H2Z" fill="currentColor"/>
+        <path d="M10.5 3L12.5 5L14 3.5C14.2 3.3 14.2 3 14 2.8L13.2 2C13 1.8 12.7 1.8 12.5 2L10.5 3Z" fill="currentColor"/>
+      </svg>
+    </button>
+    <button id="ctx-regen" class="ctx-btn" title="Regenerate">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+        <path d="M13 8C13 10.8 10.8 13 8 13C5.2 13 3 10.8 3 8C3 5.2 5.2 3 8 3C9.4 3 10.7 3.6 11.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        <path d="M9 4.5L11.5 4.5L11.5 2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+    </button>
+  </div>
+
+  <footer id="footer">
+    <div id="player-bar">
+      <button id="play-btn" title="Play/Pause (double-click word to seek)">&#9654;</button>
+      <div id="progress-container">
+        <div id="progress-track">
+          <div id="progress-fill"></div>
+          <div id="progress-markers"></div>
+        </div>
+      </div>
+      <span id="time-display">0:00 / 0:00</span>
+    </div>
+
+    <div id="action-panel">
+      <div id="selection-info">
+        <div id="sel-word"></div>
+        <div id="sel-sentence"></div>
+        <div id="sel-meta"></div>
+      </div>
+      <div id="action-buttons">
+        <button id="btn-generate" class="primary" disabled>Generate</button>
+        <button id="btn-rejoin">Rejoin + Remap</button>
+        <button id="btn-exit">Exit &amp; Clean Up</button>
+      </div>
+      <div id="status-bar"></div>
+    </div>
+  </footer>
+</div>
+
+<audio id="audio-player" preload="auto"></audio>
+<script src="app.js"></script>
+</body>
+</html>
