@@ -16,28 +16,6 @@ ROOT = Path(__file__).parent.parent
 BRAND_DIR = ROOT / "brand"
 
 
-def _mix_bgm(output_path: Path, project_dir: Path) -> None:
-    """Mix optional background music at low volume via FFmpeg."""
-    bgm_path = project_dir / "bgm.mp3"
-    if not bgm_path.exists():
-        return
-
-    mixed = output_path.with_suffix(".bgm.mp4")
-    print(f"  [BGM] Mixing background music ({bgm_path.name}) at 20% volume...")
-    subprocess.run(
-        ["ffmpeg",
-         "-i", str(output_path),
-         "-i", str(bgm_path),
-         "-filter_complex", "[1:a]volume=0.20[bgm];[0:a][bgm]amix=inputs=2:duration=first",
-         "-c:v", "copy",
-         "-y", str(mixed)],
-        check=True, capture_output=True,
-    )
-    output_path.unlink()
-    mixed.rename(output_path)
-    print(f"  [OK] BGM mixed")
-
-
 def _transcode_brand(src: Path, cache_dir: Path, fps: int, width: int, height: int) -> Path:
     """Transcode brand video to match main video specs, cache for reuse."""
     dst = cache_dir / f"{src.stem}_{width}x{height}_{fps}fps.mp4"
@@ -59,65 +37,109 @@ def _transcode_brand(src: Path, cache_dir: Path, fps: int, width: int, height: i
     return dst
 
 
-def _concat_brand(output_path: Path, plan: dict) -> None:
-    """Prepend intro.mp4 and append outro.mp4 from brand/ via FFmpeg.
+def _post_process(output_path: Path, project_dir: Path, plan: dict) -> None:
+    """Post-process Remotion output: mix BGM + stitch brand intro/outro in one FFmpeg pass."""
+    bgm_path = project_dir / "bgm.mp3"
+    has_bgm = bgm_path.exists()
 
-    Transcodes brand videos to match main video specs (resolution, fps, codec)
-    before concatenating, so the output is a seamless single file.
-    """
     intro = BRAND_DIR / "intro.mp4"
     outro = BRAND_DIR / "outro.mp4"
     has_intro = intro.exists()
     has_outro = outro.exists()
 
-    if not has_intro and not has_outro:
+    if not has_bgm and not has_intro and not has_outro:
         return
 
     fps = plan.get("meta", {}).get("fps", 30)
     res = plan.get("meta", {}).get("resolution", {})
     width = res.get("width", 1920)
     height = res.get("height", 1080)
-
     cache_dir = BRAND_DIR / ".cache"
     cache_dir.mkdir(parents=True, exist_ok=True)
 
-    inputs = []
-    filter_parts = []
-    stream_idx = 0
+    final = output_path.with_suffix(".final.mp4")
+
+    if has_intro or has_outro:
+        intro_fixed = _transcode_brand(intro, cache_dir, fps, width, height) if has_intro else None
+        outro_fixed = _transcode_brand(outro, cache_dir, fps, width, height) if has_outro else None
+
+    cmd = ["ffmpeg"]
+
     if has_intro:
-        intro_fixed = _transcode_brand(intro, cache_dir, fps, width, height)
-        inputs.extend(["-i", str(intro_fixed)])
-        filter_parts.append(f"[{stream_idx}:v][{stream_idx}:a]")
-        stream_idx += 1
-    inputs.extend(["-i", str(output_path)])
-    filter_parts.append(f"[{stream_idx}:v][{stream_idx}:a]")
-    stream_idx += 1
+        cmd.extend(["-i", str(intro_fixed)])
+    cmd.extend(["-i", str(output_path)])
     if has_outro:
-        outro_fixed = _transcode_brand(outro, cache_dir, fps, width, height)
-        inputs.extend(["-i", str(outro_fixed)])
-        filter_parts.append(f"[{stream_idx}:v][{stream_idx}:a]")
-        stream_idx += 1
+        cmd.extend(["-i", str(outro_fixed)])
+    if has_bgm and not has_intro and not has_outro:
+        cmd.extend(["-i", str(bgm_path)])
 
-    n = stream_idx  # total input count
-    filter_str = "".join(filter_parts) + f"concat=n={n}:v=1:a=1[outv][outa]"
+    # Build filter_complex based on which features are active
+    if has_bgm and (has_intro or has_outro):
+        n = sum([has_intro, True, has_outro])
+        si = 0
+        if has_intro:
+            si += 1
+        main_a_idx = si
+        si += 1
+        if has_outro:
+            si += 1
+        bgm_in = si
 
-    final = output_path.with_suffix(".branded.mp4")
+        cmd.extend(["-i", str(bgm_path)])
+        concat_parts = []
+        for i in range(n):
+            if i == main_a_idx:
+                concat_parts.append(f"[{i}:v][a_mixed]")
+            else:
+                concat_parts.append(f"[{i}:v][{i}:a]")
+        cmd.extend([
+            "-filter_complex",
+            f"[{main_a_idx}:a][{bgm_in}:a]amix=inputs=2:duration=first:weights=1 0.2[a_mixed];"
+            + "".join(concat_parts)
+            + f"concat=n={n}:v=1:a=1[outv][outa]",
+        ])
 
-    print(f"  Stitching brand intro/outro via FFmpeg (concat filter)...")
-    subprocess.run(
-        ["ffmpeg"] + inputs +
-         ["-filter_complex", filter_str,
-          "-map", "[outv]", "-map", "[outa]",
-          "-c:v", "libx264", "-preset", "fast", "-crf", "18",
-          "-c:a", "aac", "-b:a", "192k",
-          "-pix_fmt", "yuv420p",
-          "-y", str(final)],
-        check=True, capture_output=True,
-    )
+    elif has_bgm:
+        # BGM only: mix audio, copy video
+        cmd.extend([
+            "-filter_complex",
+            "[0:a][1:a]amix=inputs=2:duration=first:weights=1 0.2[a_out]",
+        ])
+
+    elif has_intro or has_outro:
+        # Brand only: concat
+        n = sum([has_intro, True, has_outro])
+        cmd.extend([
+            "-filter_complex",
+            "".join([f"[{i}:v][{i}:a]" for i in range(n)])
+            + f"concat=n={n}:v=1:a=1[outv][outa]",
+        ])
+
+    # Map and codec options
+    if has_bgm and not has_intro and not has_outro:
+        cmd.extend(["-map", "0:v", "-map", "[a_out]", "-c:v", "copy"])
+    else:
+        cmd.extend([
+            "-map", "[outv]", "-map", "[outa]",
+            "-c:v", "libx264", "-preset", "fast", "-crf", "18",
+            "-c:a", "aac", "-b:a", "192k",
+            "-pix_fmt", "yuv420p",
+        ])
+
+    cmd.extend(["-y", str(final)])
+
+    action = []
+    if has_bgm:
+        action.append("BGM")
+    if has_intro or has_outro:
+        action.append("brand")
+    print(f"  [post] {' + '.join(action)} via FFmpeg (single pass)...")
+
+    subprocess.run(cmd, check=True, capture_output=True)
 
     output_path.unlink(missing_ok=True)
     final.rename(output_path)
-    print(f"  [OK] Brand stitched: {has_intro}+main+{has_outro}")
+    print(f"  [OK] {' + '.join(action)} complete")
 
 
 def run(project: str, *, concurrency: int | None = None) -> Path:
@@ -193,8 +215,7 @@ def run(project: str, *, concurrency: int | None = None) -> Path:
     finally:
         Path(props_path).unlink(missing_ok=True)
 
-    _mix_bgm(output_path, proj)
-    _concat_brand(output_path, plan)
+    _post_process(output_path, proj, plan)
 
     print(f"  [OK] output.mp4 written -> {output_path}")
     return output_path
