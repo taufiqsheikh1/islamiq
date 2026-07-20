@@ -175,15 +175,16 @@ Specify cinematographic qualities:
 - Focal element (what the camera focuses on)
 - Color grade and palette (from design standard: gold, navy, midnight, charcoal, crimson, amber)
 - Atmosphere and mood (reverent, confrontational, warm, ominous, etc.)
-- Always end with: `No text, no people.`
+- **No humans, body parts, or visible text** in the scene itself — the description must inherently exclude these. Do not add a disclaimer suffix; if the scene needs disclaiming, rewrite the scene.
+- **Forbidden words checklist** — scan your prompt for these before finalizing: `person`, `people`, `figure`, `silhouette`, `hand`, `hands`, `face`, `crowd`, `sajdah`, `prostration`, `calligraphy`, `Arabic script`, `Arabic words`, `Arabic phrase`. If any appear, rewrite to use an environmental, abstract, or landscape alternative.
 
 ### Key Rules
 - Every image prompt is written **fresh** for its specific content segment — never reused
 - Vary at least one dimension (focal point, lighting, angle, depth, color emphasis) between consecutive images
 - Consider the overlays: what background composition supports the text placement?
 - No concept IDs, no template language, no references to previous videos
-- **No visible text** in any image — all on-screen text is handled by CSS overlays
-- **Avoid close-up shots of humans or body parts** — the free image generator produces distorted anatomy on close-ups; prefer environmental, abstract, or landscape compositions
+- **No visible text** in any image — all on-screen text is handled by CSS overlays. This includes Arabic calligraphy, individual Arabic words, and phrases embedded in the scene.
+- **No humans or body parts** in any image — this includes silhouettes, figures, hands, faces, and crowds. The free image generator produces distorted anatomy; always prefer environmental, abstract, or landscape compositions.
 
 ---
 

@@ -57,6 +57,16 @@ description: Validation rules for reviewing video plans — visual rhythm, sync 
 
 ---
 
+## Image Prompt Integrity Rules
+
+- Every `image_prompt` must describe a scene with **no humans, body parts, or visible text**.
+- Run `check_prompt_integrity` after compiling: `python -m core.review_plan <project>`. It scans all prompts for forbidden words and flags violations.
+- **Forbidden words that trigger automatic warnings:** `person`, `people`, `figure`, `silhouette`, `hand`, `hands`, `face`, `crowd`, `sajdah`, `prostration`, `calligraphy`, `Arabic script`, `Arabic words`, `Arabic phrase`, `calligraphic`.
+- If flagged: rewrite the scene to use an environmental/abstract/landscape composition instead.
+- Do not append a "no text, no people" disclaimer — the scene itself must comply.
+
+---
+
 ## Common Pitfalls
 
 | Mistake | Fix |
@@ -76,4 +86,5 @@ description: Validation rules for reviewing video plans — visual rhythm, sync 
 | Writing Arabic from memory | Use `webfetch` for alquran.cloud API |
 | Using spelled-out Bengali number words | Use numerals: ১, ২, ৩ |
 | Not specifying font-family in CSS | Always include font-family in per-text CSS |
-| Guessing colors instead of using design standard | Reference brand/design_standard.yaml hex values |
+ | Guessing colors instead of using design standard | Reference brand/design_standard.yaml hex values |
+| Prompt contains humans, body parts, or visible text | Rewrite to environmental/abstract/landscape — no silhouette, figure, person, hand, face, crowd, sajdah, calligraphy, or Arabic script in the scene |

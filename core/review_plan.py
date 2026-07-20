@@ -5,7 +5,7 @@ Reads production_plan.json + sentence_map.json and outputs a second-by-second
 timeline showing what the viewer sees and hears, so the AI director can
 walk through the video and catch issues that aren't visible from a flat review.
 """
-import json, sys, io
+import json, re, sys, io
 from pathlib import Path
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
@@ -243,8 +243,65 @@ def timeline(project: str):
     if sync_issues == 0:
         print("  ✓ All speech-visual sync checks passed.")
 
+    # ── PROMPT INTEGRITY ────────────────────────────────────────────────
+    print(f"\n{'='*80}")
+    print("IMAGE PROMPT INTEGRITY CHECK:")
+    prompt_issues = check_prompt_integrity(plan)
+    sync_issues += prompt_issues
+
     print(f"\n{'='*80}")
     print(f"REVIEW COMPLETE — {sync_issues} sync issue(s) found")
+
+
+# ── PROMPT INTEGRITY CHECK ──────────────────────────────────────────────
+
+FORBIDDEN_WORDS = [
+    "person", "people", "figure", "silhouette", "hand", "hands",
+    "face", "crowd", "sajdah", "prostration",
+    "calligraphy", "Arabic script", "Arabic words",
+    "Arabic phrase", "calligraphic",
+]
+
+
+def _has_forbidden_word(text: str, pattern: str) -> int | None:
+    """Return start index of forbidden word/phrase in text, or None."""
+    lower = text.lower()
+    if " " in pattern:
+        # Multi-word phrase: simple substring match
+        idx = lower.find(pattern)
+        return idx if idx != -1 else None
+    # Single word: word-boundary match to avoid false positives like "face" in "surface"
+    m = re.search(r'\b' + re.escape(pattern) + r'\b', lower)
+    return m.start() if m else None
+
+
+def check_prompt_integrity(plan: dict) -> int:
+    """Scan all image_prompt (concept) fields for forbidden words.
+
+    Returns the number of violations found.
+    """
+    violations = 0
+    for img in plan.get("image_layers", []):
+        concept = img.get("concept", "")
+        cid = img.get("id", "?")
+        if not concept:
+            continue
+        for word in FORBIDDEN_WORDS:
+            idx = _has_forbidden_word(concept, word)
+            if idx is not None:
+                start = max(0, idx - 20)
+                end = min(len(concept), idx + len(word) + 20)
+                snippet = concept[start:end]
+                if start > 0:
+                    snippet = "..." + snippet
+                if end < len(concept):
+                    snippet = snippet + "..."
+                print(f"  ⚠ image#{cid}: contains '{word}' → \"{snippet}\"")
+                violations += 1
+                break  # one warning per image
+    if violations == 0:
+        print("  ✓ All prompts are clean (no forbidden words).")
+    return violations
 
 
 if __name__ == "__main__":

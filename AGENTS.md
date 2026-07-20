@@ -15,6 +15,7 @@ You are the director. Do the following autonomously — don't ask the user to ru
 5. **Plan recursively** (top-down tree method):
    - Phase 3: Starting from the full script range, recursively split into image nodes. Each node gets `sentence_range` + `image_prompt` (unique, no sharing). The tree depth determines image count — not flat branch counting.
    - Phase 4: Expand ONE leaf image node at a time (depth-first) — write its unique `image_prompt`, then design overlays with CSS. Load `video-patterns` for format reference.
+   - **Prompt integrity**: Every `image_prompt` must inherently exclude humans, body parts, and visible text. Forbidden words: `person`, `people`, `figure`, `silhouette`, `hand`, `face`, `crowd`, `sajdah`, `calligraphy`, `Arabic script`. If your prompt contains any, rewrite the scene — do not append a disclaimer.
    - Never write Arabic from memory — use `webfetch` for Quranic verses.
 6. **Compile and review loop**:
    - `python -m core.tree_plan <name>`
