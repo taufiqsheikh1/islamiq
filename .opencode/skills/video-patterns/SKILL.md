@@ -182,6 +182,8 @@ Specify cinematographic qualities:
 - Vary at least one dimension (focal point, lighting, angle, depth, color emphasis) between consecutive images
 - Consider the overlays: what background composition supports the text placement?
 - No concept IDs, no template language, no references to previous videos
+- **No visible text** in any image — all on-screen text is handled by CSS overlays
+- **Avoid close-up shots of humans or body parts** — the free image generator produces distorted anatomy on close-ups; prefer environmental, abstract, or landscape compositions
 
 ---
 
