@@ -780,6 +780,13 @@ def _splice_word_alignment(alignment: dict, new_alignment: dict,
     new_chars = list(new_alignment["characters"])
     new_starts = [ts + cut_start for ts in new_alignment["character_start_times_seconds"]]
     new_ends = [ts + cut_start for ts in new_alignment["character_end_times_seconds"]]
+
+    if pre_chars and new_chars and not pre_chars[-1].isspace() and not new_chars[0].isspace():
+        t = pre_ends[-1]
+        new_chars.insert(0, " ")
+        new_starts.insert(0, t)
+        new_ends.insert(0, t)
+
     new_dur = new_ends[-1] - new_starts[0] if new_ends else 0.0
 
     old_dur = ends[last_char] - starts[first_char]
@@ -788,6 +795,12 @@ def _splice_word_alignment(alignment: dict, new_alignment: dict,
     post_chars = chars[last_char + 1:]
     post_starts = [ts + delta for ts in starts[last_char + 1:]]
     post_ends = [ts + delta for ts in ends[last_char + 1:]]
+
+    if new_chars and post_chars and not new_chars[-1].isspace() and not post_chars[0].isspace():
+        t = new_ends[-1]
+        new_chars.append(" ")
+        new_starts.append(t)
+        new_ends.append(t)
 
     alignment["characters"] = pre_chars + new_chars + post_chars
     alignment["character_start_times_seconds"] = pre_starts + new_starts + post_starts
@@ -814,6 +827,16 @@ def _splice_alignment(alignment: dict, new_alignment: dict,
     new_chars = list(new_alignment["characters"])
     new_starts = [ts + pre_duration for ts in new_alignment["character_start_times_seconds"]]
     new_ends = [ts + pre_duration for ts in new_alignment["character_end_times_seconds"]]
+
+    # Preserve word boundaries: insert space at left splice if both adjacent
+    # chars are non-space (preventing cascading sentence merges when
+    # regenerated text lacks whitespace the original had).
+    if pre_chars and new_chars and not pre_chars[-1].isspace() and not new_chars[0].isspace():
+        t = pre_ends[-1]
+        new_chars.insert(0, " ")
+        new_starts.insert(0, t)
+        new_ends.insert(0, t)
+
     new_dur = new_ends[-1] - new_starts[0] if new_ends else 0.0
 
     # Part C: after last_char_idx, shifted by delta
@@ -822,6 +845,13 @@ def _splice_alignment(alignment: dict, new_alignment: dict,
     post_chars = chars[post_start_idx:]
     post_starts = [ts + delta for ts in starts[post_start_idx:]]
     post_ends = [ts + delta for ts in ends[post_start_idx:]]
+
+    # Right splice boundary: insert space if both adjacent chars are non-space
+    if new_chars and post_chars and not new_chars[-1].isspace() and not post_chars[0].isspace():
+        t = new_ends[-1]
+        new_chars.append(" ")
+        new_starts.append(t)
+        new_ends.append(t)
 
     alignment["characters"] = pre_chars + new_chars + post_chars
     alignment["character_start_times_seconds"] = pre_starts + new_starts + post_starts
