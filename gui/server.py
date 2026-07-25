@@ -82,6 +82,9 @@ class Handler(SimpleHTTPRequestHandler):
             m = re.match(r"/api/project/([^/]+)/data", self.path)
             if m:
                 return self._json({"sentences": build_sentence_data(m.group(1))})
+            m = re.match(r"/api/project/([^/]+)/audio", self.path)
+            if m:
+                return self._serve_audio(m.group(1))
             m = re.match(r"/api/project/([^/]+)/version-audio/(\d+)/(\d+)/(v\d+)", self.path)
             if m:
                 return self._serve_version_audio(m.group(1), int(m.group(2)), int(m.group(3)), m.group(4))
@@ -118,18 +121,69 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception as e:
             return self._json({"error": str(e)}, 500)
 
+    def _serve_file_range(self, path, content_type="audio/mpeg"):
+        if not path.exists():
+            self.send_error(404)
+            return
+
+        file_size = path.stat().st_size
+        range_header = self.headers.get("Range")
+
+        if range_header:
+            m = re.match(r"bytes=(\d*)-(\d*)", range_header)
+            if m:
+                start_str = m.group(1)
+                end_str = m.group(2)
+
+                if start_str and end_str:
+                    start = int(start_str)
+                    end = int(end_str)
+                elif start_str:
+                    start = int(start_str)
+                    end = file_size - 1
+                elif end_str:
+                    end = file_size - 1
+                    start = max(0, file_size - int(end_str))
+                else:
+                    start = 0
+                    end = file_size - 1
+
+                if start > end or start >= file_size:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{file_size}")
+                    self.end_headers()
+                    return
+
+                end = min(end, file_size - 1)
+                length = end - start + 1
+
+                self.send_response(206)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Range", f"bytes {start}-{end}/{file_size}")
+                self.send_header("Content-Length", str(length))
+                self.send_header("Accept-Ranges", "bytes")
+                self.end_headers()
+                with open(path, "rb") as f:
+                    f.seek(start)
+                    self.wfile.write(f.read(length))
+                return
+
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(file_size))
+        self.send_header("Accept-Ranges", "bytes")
+        self.end_headers()
+        with open(path, "rb") as f:
+            self.wfile.write(f.read())
+
+    def _serve_audio(self, project):
+        proj_path = config.project_dir(project)
+        self._serve_file_range(proj_path / "audio.mp3")
+
     def _serve_version_audio(self, project, chunk, sent, version):
         proj_path = config.project_dir(project)
         vpath = proj_path / "_tts_chunks" / "_versions" / f"chunk_{chunk:03d}" / f"sent_{sent:03d}" / f"{version}.mp3"
-        if not vpath.exists():
-            self.send_error(404)
-            return
-        self.send_response(200)
-        self.send_header("Content-Type", "audio/mpeg")
-        self.send_header("Content-Length", str(vpath.stat().st_size))
-        self.end_headers()
-        with open(vpath, "rb") as f:
-            self.wfile.write(f.read())
+        self._serve_file_range(vpath)
 
     def _handle_fix(self, project, body):
         try:
