@@ -2,226 +2,218 @@ const params = new URLSearchParams(window.location.search);
 const project = params.get("project");
 
 let sentences = [];
-let fixLookup = {};
-let edits = {};
-let selectedSents = new Set();
-
 let isPlaying = false;
-let _lastClickTime = 0;
+let activeEditIdx = -1;
 
 const audio = document.getElementById("audio-player");
 const scriptContent = document.getElementById("script-content");
 const loadingEl = document.getElementById("loading");
+const projectSelect = document.getElementById("project-select");
 
-if (!project) {
-  loadingEl.textContent = "No project specified. Go back and select one.";
-} else {
-  document.getElementById("project-label").textContent = project;
-  loadData();
+// ── SVG Icons ──
+
+const ICONS = {
+  play: '<svg viewBox="0 0 16 16"><path d="M4 2L13 8L4 14V2Z" fill="currentColor"/></svg>',
+  pause: '<svg viewBox="0 0 16 16"><rect x="3" y="2" width="4" height="12" rx="1" fill="currentColor"/><rect x="9" y="2" width="4" height="12" rx="1" fill="currentColor"/></svg>',
+  chevronLeft: '<svg viewBox="0 0 16 16"><path d="M10 3L5 8L10 13" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  chevronRight: '<svg viewBox="0 0 16 16"><path d="M6 3L11 8L6 13" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  edit: '<svg viewBox="0 0 16 16"><path d="M2 13.5V11.5L9.5 4L11.5 6L4 13.5H2Z" fill="currentColor"/><path d="M10.5 3L12.5 5L14 3.5C14.2 3.3 14.2 3 14 2.8L13.2 2C13 1.8 12.7 1.8 12.5 2L10.5 3Z" fill="currentColor"/></svg>',
+  regen: '<svg viewBox="0 0 16 16"><path d="M13 8C13 10.8 10.8 13 8 13C5.2 13 3 10.8 3 8C3 5.2 5.2 3 8 3C9.4 3 10.7 3.6 11.5 4.5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M9 4.5H11.5V2" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>',
+};
+
+// ── Toast System ──
+
+function showToast(msg, type) {
+  const container = document.getElementById("toast-container");
+  const el = document.createElement("div");
+  el.className = "toast toast-" + (type || "info");
+  el.textContent = msg;
+  container.appendChild(el);
+  setTimeout(() => {
+    el.classList.add("toast-removing");
+    setTimeout(() => el.remove(), 200);
+  }, 4000);
 }
+
+// ── Init ──
+
+async function loadProjects() {
+  try {
+    const res = await fetch("/api/projects");
+    if (!res.ok) throw new Error("Server returned " + res.status);
+    const projects = await res.json();
+    projectSelect.innerHTML = '<option value="" disabled selected>Select a project...</option>';
+    if (!projects.length) {
+      projectSelect.innerHTML = '<option value="" disabled>No projects found</option>';
+      return;
+    }
+    projects.forEach(p => {
+      const opt = document.createElement("option");
+      opt.value = p;
+      opt.textContent = p;
+      projectSelect.appendChild(opt);
+    });
+    if (project && projects.includes(project)) {
+      projectSelect.value = project;
+      loadData();
+    }
+  } catch (err) {
+    projectSelect.innerHTML = '<option value="" disabled>Failed: ' + err.message + '</option>';
+    showToast("Failed to load projects: " + err.message, "error");
+  }
+}
+
+projectSelect.addEventListener("change", () => {
+  const proj = projectSelect.value;
+  if (proj) window.location.href = "?project=" + encodeURIComponent(proj);
+});
 
 async function loadData() {
   try {
-    const res = await fetch(`/api/project/${encodeURIComponent(project)}/data`);
-    if (!res.ok) throw new Error("Failed to load project data");
+    const res = await fetch("/api/project/" + encodeURIComponent(project) + "/data");
+    if (!res.ok) throw new Error("Server returned " + res.status);
     const data = await res.json();
     sentences = data.sentences || [];
-    fixLookup = data.fix_lookup || {};
     loadingEl.style.display = "none";
     renderScript();
-    renderMarkers();
     setupAudio();
     updateStats();
-    enableGenerateButton();
   } catch (err) {
     loadingEl.textContent = "Error: " + err.message;
+    showToast("Failed to load script: " + err.message, "error");
   }
 }
 
-// ── Render Script ─────────────────────────────────────
+// ── Render Script ──
+
 function renderScript() {
   scriptContent.innerHTML = "";
   sentences.forEach((sent, sIdx) => {
-    const block = document.createElement("div");
-    block.className = "sentence-block";
-    block.dataset.sentenceIdx = sIdx;
-
-    const key = sent.chunk + "-" + sent.local_index;
-    if (fixLookup[key]) block.classList.add("fixed");
-    if (fixLookup[key] && fixLookup[key].new_text) block.classList.add("edited");
-
-    if (selectedSents.has(sIdx)) block.classList.add("selected");
-
-    const undoBtn = document.createElement("button");
-    undoBtn.className = "undo-btn";
-    undoBtn.title = "Undo fix";
-    undoBtn.innerHTML =
-      '<svg width="14" height="14" viewBox="0 0 14 14"><path d="M4 2L1 5L4 8" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M2 5H9C10.7 5 12 6.3 12 8V12" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>';
-    if (fixLookup[key]) undoBtn.classList.add("visible");
-    undoBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      undoFix(sIdx);
-    });
-    block.appendChild(undoBtn);
-
-    const textSpan = document.createElement("span");
-    textSpan.className = "sentence-text";
-
-    sent.words.forEach((word, wIdx) => {
-      if (/^\s+$/.test(word.text)) {
-        textSpan.appendChild(document.createTextNode(word.text));
-        return;
-      }
-
-      const span = document.createElement("span");
-      span.className = "word";
-      span.dataset.sIdx = sIdx;
-      span.dataset.wIdx = wIdx;
-      span.textContent = word.text;
-
-      if (selectedSents.has(sIdx)) span.classList.add("selected");
-
-      span.addEventListener("mousedown", (e) => {
-        if (e.button !== 0) return;
-        const now = Date.now();
-        const gap = now - _lastClickTime;
-        _lastClickTime = now;
-
-        if (gap < 350) {
-          e.preventDefault();
-          toggleLine(sIdx);
-        } else {
-          seekAudio(sIdx, wIdx);
-        }
-      });
-
-      textSpan.appendChild(span);
-      textSpan.appendChild(document.createTextNode(" "));
-    });
-
-    block.appendChild(textSpan);
-    scriptContent.appendChild(block);
+    scriptContent.appendChild(createSentenceBlock(sent, sIdx));
   });
 }
 
-// ── Selection ─────────────────────────────────────────
-function toggleLine(sIdx) {
-  if (selectedSents.has(sIdx)) selectedSents.delete(sIdx);
-  else selectedSents.add(sIdx);
-  applySelection();
-  updateSelectionInfo();
-  enableGenerateButton();
-}
+function createSentenceBlock(sent, sIdx) {
+  const block = document.createElement("div");
+  block.className = "sentence-block";
+  block.dataset.sIdx = sIdx;
 
-function applySelection() {
-  document.querySelectorAll(".word.selected").forEach(el => el.classList.remove("selected"));
-  document.querySelectorAll(".sentence-block.selected").forEach(el => el.classList.remove("selected"));
-  for (const sIdx of selectedSents) {
-    const block = document.querySelector(`.sentence-block[data-sentence-idx="${sIdx}"]`);
-    if (block) block.classList.add("selected");
-    const words = block ? block.querySelectorAll(".word") : [];
-    words.forEach(el => el.classList.add("selected"));
-  }
-}
+  // Apply state classes
+  const hasVersions = (sent.versions || []).length > 0;
+  if (hasVersions) block.classList.add("fixed");
+  if (sent.editedText) block.classList.add("edited");
 
-function updateSelectionInfo() {
-  if (selectedSents.size === 0) {
-    document.getElementById("sel-word").textContent = "";
-    document.getElementById("sel-sentence").textContent = "";
-    document.getElementById("sel-meta").textContent = "";
-    return;
-  }
-  const chunkSet = new Set();
-  for (const sIdx of selectedSents) {
-    const sent = sentences[sIdx];
-    if (sent) chunkSet.add(sent.chunk);
-  }
-  document.getElementById("sel-word").textContent =
-    "selected " + chunkSet.size + " chunk" + (chunkSet.size !== 1 ? "s" : "");
-  document.getElementById("sel-sentence").textContent = "";
-  document.getElementById("sel-meta").textContent = "";
-}
-
-function clearSelection() {
-  selectedSents.clear();
-  applySelection();
-  updateSelectionInfo();
-  enableGenerateButton();
-}
-
-// ── Context Menu ─────────────────────────────────────
-document.addEventListener("contextmenu", (e) => {
-  const el = document.elementFromPoint(e.clientX, e.clientY);
-  if (!el) return;
-  const wordEl = el.closest ? el.closest(".word") : null;
-  if (!wordEl) return;
-  const sIdx = parseInt(wordEl.dataset.sIdx);
-
-  if (!selectedSents.has(sIdx)) {
-    selectedSents.clear();
-    selectedSents.add(sIdx);
-    applySelection();
-    updateSelectionInfo();
+  // Status dot
+  if (hasVersions || sent.editedText) {
+    const dot = document.createElement("span");
+    dot.className = "status-dot";
+    if (sent.editedText) dot.classList.add("edited");
+    else dot.classList.add("fixed");
+    block.appendChild(dot);
   }
 
-  e.preventDefault();
-  showContextMenu(e.clientX, e.clientY);
-  _ctxSentenceIdx = sIdx;
-});
+  const textSpan = document.createElement("span");
+  textSpan.className = "sentence-text";
 
-let _ctxSentenceIdx = -1;
+  sent.words.forEach((word, wIdx) => {
+    if (/^\s+$/.test(word.text)) {
+      textSpan.appendChild(document.createTextNode(word.text));
+      return;
+    }
+    const span = document.createElement("span");
+    span.className = "word";
+    span.dataset.sIdx = sIdx;
+    span.dataset.wIdx = wIdx;
+    span.textContent = word.text;
+    span.addEventListener("click", () => seekAudio(sIdx, wIdx));
+    textSpan.appendChild(span);
+    textSpan.appendChild(document.createTextNode(" "));
+  });
 
-function showContextMenu(x, y) {
-  const menu = document.getElementById("ctx-menu");
-  const winW = window.innerWidth;
-  const winH = window.innerHeight;
-  const menuW = 80;
-  const menuH = 40;
+  block.appendChild(textSpan);
 
-  let posX = x - menuW / 2;
-  let posY = y - menuH - 8;
-  if (posX < 8) posX = 8;
-  if (posX + menuW > winW - 8) posX = winW - menuW - 8;
-  if (posY < 8) posY = y + 8;
+  // Hover actions
+  const actions = document.createElement("div");
+  actions.className = "sentence-actions";
 
-  menu.style.left = posX + "px";
-  menu.style.top = posY + "px";
-  menu.classList.remove("hidden");
+  const btnEdit = document.createElement("button");
+  btnEdit.className = "action-btn edit-btn";
+  btnEdit.title = "Edit text";
+  btnEdit.innerHTML = ICONS.edit;
+  btnEdit.addEventListener("click", (e) => {
+    e.stopPropagation();
+    startInlineEdit(sIdx);
+  });
+
+  const btnRegen = document.createElement("button");
+  btnRegen.className = "action-btn regen-btn";
+  btnRegen.title = "Regenerate audio";
+  btnRegen.innerHTML = ICONS.regen;
+  btnRegen.addEventListener("click", (e) => {
+    e.stopPropagation();
+    regenerateSentence(sIdx);
+  });
+
+  actions.appendChild(btnEdit);
+  actions.appendChild(btnRegen);
+
+  // Version nav
+  const versions = sent.versions || [];
+  if (versions.length > 1) {
+    actions.appendChild(createVersionNav(sIdx, versions, sent.active_version));
+  }
+
+  block.appendChild(actions);
+  return block;
 }
 
-function hideContextMenu() {
-  document.getElementById("ctx-menu").classList.add("hidden");
+function createVersionNav(sIdx, versions, activeVersion) {
+  const verNav = document.createElement("div");
+  verNav.className = "version-nav";
+
+  const btnPrev = document.createElement("button");
+  btnPrev.className = "ver-btn";
+  btnPrev.title = "Previous version";
+  btnPrev.innerHTML = ICONS.chevronLeft;
+  btnPrev.addEventListener("click", (e) => {
+    e.stopPropagation();
+    cycleVersion(sIdx, -1);
+  });
+
+  const verLabel = document.createElement("span");
+  verLabel.className = "ver-label";
+  const activeIdx = versions.indexOf(activeVersion);
+  verLabel.textContent = (activeIdx >= 0 ? activeIdx + 1 : "?") + "/" + versions.length;
+
+  const btnNext = document.createElement("button");
+  btnNext.className = "ver-btn";
+  btnNext.title = "Next version";
+  btnNext.innerHTML = ICONS.chevronRight;
+  btnNext.addEventListener("click", (e) => {
+    e.stopPropagation();
+    cycleVersion(sIdx, 1);
+  });
+
+  verNav.appendChild(btnPrev);
+  verNav.appendChild(verLabel);
+  verNav.appendChild(btnNext);
+  return verNav;
 }
 
-document.getElementById("ctx-edit").addEventListener("click", () => {
-  hideContextMenu();
-  if (_ctxSentenceIdx < 0) return;
-  startInlineEdit(_ctxSentenceIdx);
-});
+// ── Inline Edit ──
 
-document.getElementById("ctx-regen").addEventListener("click", () => {
-  hideContextMenu();
-  if (_ctxSentenceIdx < 0) return;
-  toggleLine(_ctxSentenceIdx);
-});
-
-// ── Inline Editing ────────────────────────────────────
 function startInlineEdit(sIdx) {
+  if (activeEditIdx >= 0 && activeEditIdx !== sIdx) finishInlineEdit(activeEditIdx);
   const sent = sentences[sIdx];
   if (!sent) return;
-
-  const block = document.querySelector(`.sentence-block[data-sentence-idx="${sIdx}"]`);
+  const block = document.querySelector(".sentence-block[data-s-idx=\"" + sIdx + "\"]");
   if (!block) return;
-
-  const existing = block.querySelector(".sentence-edit-area");
-  if (existing) existing.remove();
 
   block.classList.add("editing");
 
   const textarea = document.createElement("textarea");
   textarea.className = "sentence-edit-area";
-  const key = sent.chunk + "-" + sent.local_index;
-  textarea.value = edits[key] ? edits[key].editedText : sent.text;
+  textarea.value = sent.editedText || sent.text;
   textarea.rows = 1;
 
   const autoResize = () => {
@@ -229,17 +221,12 @@ function startInlineEdit(sIdx) {
     textarea.style.height = textarea.scrollHeight + "px";
   };
   textarea.addEventListener("input", autoResize);
-  textarea.addEventListener("focus", autoResize);
-
-  textarea.addEventListener("blur", () => {
-    finishInlineEdit(sIdx, textarea.value, block);
-  });
+  textarea.addEventListener("blur", () => finishInlineEdit(sIdx, textarea.value));
 
   textarea.addEventListener("keydown", (e) => {
-    const key = sent.chunk + "-" + sent.local_index;
     if (e.key === "Escape") {
-      textarea.value = edits[key] ? edits[key].editedText : sent.text;
-      finishInlineEdit(sIdx, textarea.value, block);
+      textarea.value = sent.editedText || sent.text;
+      finishInlineEdit(sIdx, textarea.value);
     } else if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       textarea.blur();
@@ -250,66 +237,180 @@ function startInlineEdit(sIdx) {
   textSpan.after(textarea);
   textarea.focus();
   autoResize();
+  activeEditIdx = sIdx;
 }
 
-function finishInlineEdit(sIdx, newText, block) {
+function finishInlineEdit(sIdx, newText) {
+  const block = document.querySelector(".sentence-block[data-s-idx=\"" + sIdx + "\"]");
+  if (!block) return;
   block.classList.remove("editing");
   const textarea = block.querySelector(".sentence-edit-area");
   if (textarea) textarea.remove();
 
   const sent = sentences[sIdx];
-  const key = sent.chunk + "-" + sent.local_index;
-  if (newText === sent.text) {
-    delete edits[key];
+  if (!sent) return;
+
+  if (newText.trim() !== sent.text.trim()) {
+    sent.editedText = newText;
+    block.classList.add("edited");
   } else {
-    edits[key] = {
-      originalText: sent.text,
-      editedText: newText,
-    };
+    delete sent.editedText;
+    block.classList.remove("edited");
   }
-  updateBlockClass(sIdx);
+
+  // Update status dot
+  updateDot(sIdx, block);
+
+  if (activeEditIdx === sIdx) activeEditIdx = -1;
   updateStats();
-  enableGenerateButton();
 }
 
-function updateBlockClass(sIdx) {
-  const block = document.querySelector(`.sentence-block[data-sentence-idx="${sIdx}"]`);
+function updateDot(sIdx, block) {
+  if (!block) block = document.querySelector(".sentence-block[data-s-idx=\"" + sIdx + "\"]");
   if (!block) return;
   const sent = sentences[sIdx];
-  const key = sent.chunk + "-" + sent.local_index;
-  block.classList.remove("fixed", "edited", "pending");
-  if (fixLookup[key] && fixLookup[key].new_text) block.classList.add("edited");
-  else if (fixLookup[key]) block.classList.add("fixed");
-  const undo = block.querySelector(".undo-btn");
-  if (undo) {
-    if (fixLookup[key]) undo.classList.add("visible");
-    else undo.classList.remove("visible");
+  const hasVersions = (sent.versions || []).length > 0;
+  const isEdited = !!sent.editedText;
+  let dot = block.querySelector(".status-dot");
+
+  if (hasVersions || isEdited) {
+    if (!dot) {
+      dot = document.createElement("span");
+      dot.className = "status-dot";
+      block.insertBefore(dot, block.firstChild);
+    }
+    dot.className = "status-dot";
+    if (isEdited) dot.classList.add("edited");
+    else dot.classList.add("fixed");
+  } else if (dot) {
+    dot.remove();
   }
 }
 
-// ── Audio ──────────────────────────────────────────────
+// ── Regenerate ──
+
+async function regenerateSentence(sIdx) {
+  const sent = sentences[sIdx];
+  if (!sent || !sent.chunk === undefined || sent.local_index === undefined) {
+    showToast("Invalid sentence state", "error");
+    return;
+  }
+
+  const body = { chunk: sent.chunk, sentence: sent.local_index };
+  if (sent.editedText) body.new_text = sent.editedText;
+
+  const block = document.querySelector(".sentence-block[data-s-idx=\"" + sIdx + "\"]");
+  const regenBtn = block ? block.querySelector(".regen-btn") : null;
+
+  // Show spinner
+  if (block) block.classList.add("generating");
+  if (regenBtn) regenBtn.classList.add("spinning");
+  setStatus("Generating chunk " + sent.chunk + " sentence " + sent.local_index + "...", "");
+
+  try {
+    const res = await fetch("/api/project/" + encodeURIComponent(project) + "/fix", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const result = await res.json();
+    if (result.error) throw new Error(result.error);
+
+    showToast("Generated " + (result.active_version || "") + " for chunk " + sent.chunk, "success");
+    setStatus("Generated " + (result.active_version || ""), "success");
+    playVersion(sIdx, result.active_version);
+    await reloadData();
+
+  } catch (err) {
+    showToast("Generation failed: " + err.message, "error");
+    setStatus("Generation failed", "error");
+    if (block) {
+      block.classList.add("error-flash");
+      setTimeout(() => block.classList.remove("error-flash"), 800);
+    }
+  } finally {
+    if (block) block.classList.remove("generating");
+    if (regenBtn) regenBtn.classList.remove("spinning");
+    updateStats();
+  }
+}
+
+// ── Version Cycling ──
+
+async function cycleVersion(sIdx, direction) {
+  const sent = sentences[sIdx];
+  if (!sent) return;
+  const versions = sent.versions || [];
+  if (versions.length < 2) return;
+
+  const activeIdx = versions.indexOf(sent.active_version);
+  const newIdx = Math.max(0, Math.min(versions.length - 1, activeIdx + direction));
+  if (newIdx === activeIdx) return;
+
+  const newVersion = versions[newIdx];
+  setStatus("Applying " + newVersion + "...", "");
+
+  try {
+    const res = await fetch("/api/project/" + encodeURIComponent(project) + "/apply-version", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chunk: sent.chunk, sentence: sent.local_index, version: newVersion }),
+    });
+    const result = await res.json();
+    if (result.error) throw new Error(result.error);
+
+    playVersion(sIdx, newVersion);
+    showToast("Switched to " + newVersion, "info");
+    await reloadData();
+
+  } catch (err) {
+    showToast("Version switch failed: " + err.message, "error");
+    setStatus("Version switch failed", "error");
+  }
+}
+
+// ── Version Audio Preview ──
+
+let snippetPlayer = null;
+
+function playVersion(sIdx, version) {
+  const sent = sentences[sIdx];
+  if (!sent || !version) return;
+  if (snippetPlayer) { snippetPlayer.pause(); snippetPlayer = null; }
+
+  const url = "/api/project/" + encodeURIComponent(project) + "/version-audio/" + sent.chunk + "/" + sent.local_index + "/" + version;
+  snippetPlayer = new Audio(url);
+  snippetPlayer.play().catch(() => {});
+}
+
+// ── Audio Player ──
+
 function setupAudio() {
-  audio.src = `/api/project/${encodeURIComponent(project)}/audio`;
-  audio.addEventListener("timeupdate", updateProgress);
+  audio.src = "/api/project/" + encodeURIComponent(project) + "/audio?ts=" + Date.now();
   audio.addEventListener("play", () => { isPlaying = true; updatePlayButton(); });
   audio.addEventListener("pause", () => { isPlaying = false; updatePlayButton(); });
   audio.addEventListener("loadedmetadata", () => {
+    document.getElementById("time-display").textContent = "0:00 / " + formatTime(audio.duration);
+  });
+  audio.addEventListener("timeupdate", () => {
+    const pct = audio.duration ? (audio.currentTime / audio.duration * 100) : 0;
+    document.getElementById("progress-fill").style.width = pct + "%";
     document.getElementById("time-display").textContent =
-      "0:00 / " + formatTime(audio.duration);
-    renderMarkers();
+      formatTime(audio.currentTime) + " / " + formatTime(audio.duration);
   });
 
   document.getElementById("progress-track").addEventListener("click", (e) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const pct = (e.clientX - rect.left) / rect.width;
-    audio.currentTime = pct * audio.duration;
+    audio.currentTime = ((e.clientX - rect.left) / rect.width) * audio.duration;
   });
+  audio.load();
 }
 
 function seekAudio(sIdx, wIdx) {
-  const word = sentences[sIdx].words[wIdx];
+  const word = sentences[sIdx]?.words?.[wIdx];
   if (word && audio.src) {
     audio.currentTime = word.start_sec;
+    audio.play().catch(() => {});
   }
 }
 
@@ -320,186 +421,113 @@ document.getElementById("play-btn").addEventListener("click", () => {
 });
 
 function updatePlayButton() {
-  document.getElementById("play-btn").innerHTML = isPlaying ? "\u2759\u2759" : "\u25B6";
+  document.getElementById("play-btn").innerHTML = isPlaying ? ICONS.pause : ICONS.play;
 }
 
-function updateProgress() {
-  const pct = audio.duration ? (audio.currentTime / audio.duration * 100) : 0;
-  document.getElementById("progress-fill").style.width = pct + "%";
-  document.getElementById("time-display").textContent =
-    formatTime(audio.currentTime) + " / " + formatTime(audio.duration);
-}
+// ── Word Highlighter ──
 
-function renderMarkers() {
-  const container = document.getElementById("progress-markers");
-  container.innerHTML = "";
-  if (!audio.duration || !sentences.length) return;
+(function startHighlighter() {
+  let lastActive = null;
 
-  sentences.forEach((sent) => {
-    const pct = (sent.start_sec / audio.duration) * 100;
-    const marker = document.createElement("div");
-    marker.className = "marker";
-    marker.style.left = pct + "%";
+  function tick() {
+    if (isPlaying && audio.duration) {
+      const ct = audio.currentTime;
+      let found = null;
 
-    const key = sent.chunk + "-" + sent.local_index;
-    if (fixLookup[key]) marker.style.background = "var(--fixed-marker)";
+      for (let sIdx = 0; sIdx < sentences.length; sIdx++) {
+        const sent = sentences[sIdx];
+        for (let wIdx = 0; wIdx < sent.words.length; wIdx++) {
+          const w = sent.words[wIdx];
+          if (ct >= w.start_sec && ct < w.end_sec) {
+            found = ".word[data-s-idx=\"" + sIdx + "\"][data-w-idx=\"" + wIdx + "\"]";
+            break;
+          }
+        }
+        if (found) break;
+      }
 
-    marker.addEventListener("click", (e) => {
-      e.stopPropagation();
-      audio.currentTime = sent.start_sec;
-    });
-    container.appendChild(marker);
-  });
-}
-
-// ── Generate ──────────────────────────────────────────
-document.getElementById("btn-generate").addEventListener("click", async () => {
-  const ops = buildFixOps();
-  if (ops.length === 0) return;
-
-  const btn = document.getElementById("btn-generate");
-  btn.disabled = true;
-  let completed = 0;
-  let errors = 0;
-
-  for (const op of ops) {
-    setStatus("Generating " + (completed + 1) + "/" + ops.length + "...", "");
-    try {
-      const res = await fetch(`/api/project/${encodeURIComponent(project)}/${op.endpoint}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(op.body),
-      });
-      const result = await res.json();
-      if (result.error) { errors++; continue; }
-      completed++;
-      const key = op.chunk + "-" + op.sentence;
-      fixLookup[key] = { chunk: op.chunk, sentence: op.sentence, new_text: op.body.new_text || "" };
-      if (edits[key] && edits[key].editedText === edits[key].originalText) delete edits[key];
-      const sent = sentences.find(s => s.chunk === op.chunk && s.local_index === op.sentence);
-      if (sent) updateBlockClass(sentences.indexOf(sent));
-    } catch (err) { errors++; }
-  }
-
-  if (errors > 0) {
-    setStatus("Generated " + completed + "/" + ops.length + " (" + errors + " failed)", "error");
-  } else {
-    setStatus("Generated " + completed + " sentence" + (completed !== 1 ? "s" : ""), "success");
-  }
-  updateStats();
-  enableGenerateButton();
-});
-
-function buildFixOps() {
-  const ops = [];
-
-  for (const sIdx of selectedSents) {
-    const sent = sentences[sIdx];
-    if (!sent) continue;
-    const key = sent.chunk + "-" + sent.local_index;
-    const body = {
-      chunk: sent.chunk,
-      sentence: sent.local_index,
-      text: sent.text,
-    };
-    if (edits[key]) {
-      body.new_text = edits[key].editedText;
+      if (found !== lastActive) {
+        if (lastActive) {
+          const prev = document.querySelector(lastActive);
+          if (prev) prev.classList.remove("active");
+        }
+        if (found) {
+          const el = document.querySelector(found);
+          if (el) el.classList.add("active");
+        }
+        lastActive = found;
+      }
+    } else if (lastActive) {
+      const prev = document.querySelector(lastActive);
+      if (prev) prev.classList.remove("active");
+      lastActive = null;
     }
-    ops.push({ endpoint: "fix", chunk: sent.chunk, sentence: sent.local_index, body });
+    requestAnimationFrame(tick);
   }
+  requestAnimationFrame(tick);
+})();
 
-  for (const key of Object.keys(edits)) {
-    const [chunkStr, localStr] = key.split("-");
-    const chunk = parseInt(chunkStr);
-    const local = parseInt(localStr);
-    const already = ops.some(o => o.chunk === chunk && o.sentence === local);
-    if (already) continue;
-    const sent = sentences.find(s => s.chunk === chunk && s.local_index === local);
-    if (!sent) continue;
-    const sIdx = sentences.indexOf(sent);
-    if (selectedSents.has(sIdx)) continue;
-    ops.push({
-      endpoint: "fix",
-      chunk, sentence: local,
-      body: { chunk, sentence: local, text: edits[key].originalText, new_text: edits[key].editedText },
-    });
-  }
+// ── Reload ──
 
-  return ops;
-}
-
-// ── Undo ──────────────────────────────────────────────
-async function undoFix(sIdx) {
-  const sent = sentences[sIdx];
-  if (!sent) return;
-  if (!fixLookup[sent.chunk + "-" + sent.local_index]) return;
-
-  setStatus("Undoing fix for chunk " + sent.chunk + ", sentence " + sent.local_index, "");
+async function reloadData() {
+  const pane = document.getElementById("script-pane");
+  const scrollTop = pane ? pane.scrollTop : 0;
 
   try {
-    const res = await fetch(`/api/project/${encodeURIComponent(project)}/undo`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chunk: sent.chunk, sentence: sent.local_index }),
-    });
-    const result = await res.json();
-    if (result.error) { setStatus("Undo failed: " + result.error, "error"); return; }
-
-    delete fixLookup[sent.chunk + "-" + sent.local_index];
-    delete edits[sent.chunk + "-" + sent.local_index];
-    updateBlockClass(sIdx);
+    const res = await fetch("/api/project/" + encodeURIComponent(project) + "/data");
+    if (!res.ok) throw new Error("Server returned " + res.status);
+    const data = await res.json();
+    sentences = data.sentences || [];
+    renderScript();
     updateStats();
-    enableGenerateButton();
-    setStatus("Undo complete for chunk " + sent.chunk + ". Rejoin+remap recommended.", "");
+    if (pane) pane.scrollTop = scrollTop;
   } catch (err) {
-    setStatus("Undo failed: " + err.message, "error");
+    showToast("Reload failed: " + err.message, "error");
   }
 }
 
-// ── Rejoin + Remap ────────────────────────────────────
+// ── Rejoin / Remap ──
+
 document.getElementById("btn-rejoin").addEventListener("click", async () => {
   setStatus("Rejoining chunks...", "");
-  document.getElementById("btn-rejoin").disabled = true;
-
+  const btn = document.getElementById("btn-rejoin");
+  btn.disabled = true;
   try {
-    const rejoined = await fetch(`/api/project/${encodeURIComponent(project)}/rejoin`, { method: "POST" });
-    const rejResult = await rejoined.json();
-    if (rejResult.error) { setStatus("Rejoin failed: " + rejResult.message, "error"); return; }
-
-    setStatus("Rebuilding sentence map...", "");
-    const remapped = await fetch(`/api/project/${encodeURIComponent(project)}/remap`, { method: "POST" });
-    const remapResult = await remapped.json();
-    if (remapResult.error) { setStatus("Remap failed: " + remapResult.message, "error"); return; }
-
-    setStatus("Reloading data...", "");
-    await loadData();
-    audio.src = `/api/project/${encodeURIComponent(project)}/audio?ts=${Date.now()}`;
-    audio.load();
-    renderMarkers();
-    setStatus("Rejoin + remap complete. Timings updated.", "success");
+    const res = await fetch("/api/project/" + encodeURIComponent(project) + "/rejoin", { method: "POST" });
+    const result = await res.json();
+    if (result.error) throw new Error(result.message);
+    showToast("Rejoin complete", "success");
+    setStatus("Rejoin complete", "success");
   } catch (err) {
-    setStatus("Rejoin failed: " + err.message, "error");
+    showToast("Rejoin failed: " + err.message, "error");
+    setStatus("Rejoin failed", "error");
   } finally {
-    document.getElementById("btn-rejoin").disabled = false;
+    btn.disabled = false;
   }
 });
 
-// ── Exit & Clean Up ──────────────────────────────────
-document.getElementById("btn-exit").addEventListener("click", async () => {
-  setStatus("Cleaning up...", "");
-  document.getElementById("btn-exit").disabled = true;
-
+document.getElementById("btn-remap").addEventListener("click", async () => {
+  setStatus("Remapping...", "");
+  const btn = document.getElementById("btn-remap");
+  btn.disabled = true;
   try {
-    await fetch(`/api/project/${encodeURIComponent(project)}/cleanup`, { method: "POST" });
-    setStatus("Cleanup complete. Redirecting...", "success");
-    setTimeout(() => { window.location.href = "/launcher/"; }, 800);
+    const res = await fetch("/api/project/" + encodeURIComponent(project) + "/remap", { method: "POST" });
+    const result = await res.json();
+    if (result.error) throw new Error(result.message);
+    showToast("Remap complete", "success");
+    setStatus("Remap complete", "success");
+    audio.src = "/api/project/" + encodeURIComponent(project) + "/audio?ts=" + Date.now();
+    audio.load();
   } catch (err) {
-    setStatus("Cleanup failed: " + err.message, "error");
-    document.getElementById("btn-exit").disabled = false;
+    showToast("Remap failed: " + err.message, "error");
+    setStatus("Remap failed", "error");
+  } finally {
+    btn.disabled = false;
   }
 });
 
-// ── Helpers ──────────────────────────────────────────
+// ── Helpers ──
+
 function formatTime(secs) {
   if (!secs || isNaN(secs)) return "0:00";
   const m = Math.floor(secs / 60);
@@ -514,17 +542,13 @@ function setStatus(msg, type) {
 }
 
 function updateStats() {
-  const totalMapped = sentences.length;
-  const fixedCount = Object.keys(fixLookup).length;
-  const pendingCount = Object.keys(edits).length;
-  const selCount = selectedSents.size;
-  let label = fixedCount + " / " + totalMapped + " fixed";
-  if (selCount > 0) label += "  \u00B7  " + selCount + " selected";
-  if (pendingCount > 0) label += "  \u00B7  " + pendingCount + " edited";
-  document.getElementById("stats-label").textContent = label;
+  let fixedCount = 0;
+  for (const s of sentences) {
+    if ((s.versions || []).length > 0) fixedCount++;
+  }
+  const editedCount = sentences.filter(s => s.editedText).length;
+  const label = fixedCount + " / " + sentences.length + " fixed";
+  document.getElementById("stats-label").textContent = editedCount > 0 ? label + " + " + editedCount + " edited" : label;
 }
 
-function enableGenerateButton() {
-  const hasWork = selectedSents.size > 0 || Object.keys(edits).length > 0;
-  document.getElementById("btn-generate").disabled = !hasWork;
-}
+loadProjects();

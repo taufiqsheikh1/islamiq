@@ -179,6 +179,170 @@ def _cleanup_backups(project: str):
         shutil.rmtree(str(backup_dir))
 
 
+# ── Version Storage ─────────────────────────────────────────
+
+_VERSION_DIR = "_tts_chunks/_versions"
+
+
+def _version_path(project: str, chunk_idx: int, sent_idx: int) -> Path:
+    proj = config.project_dir(project)
+    return proj / _VERSION_DIR / f"chunk_{chunk_idx:03d}" / f"sent_{sent_idx:03d}"
+
+
+def _get_or_create_manifest(project: str, chunk_idx: int, sent_idx: int) -> dict:
+    vdir = _version_path(project, chunk_idx, sent_idx)
+    vdir.mkdir(parents=True, exist_ok=True)
+    manifest_path = vdir / "manifest.json"
+    if manifest_path.exists():
+        return json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest = {"versions": [], "active": None}
+    manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
+    return manifest
+
+
+def _save_manifest(project: str, chunk_idx: int, sent_idx: int, manifest: dict):
+    vdir = _version_path(project, chunk_idx, sent_idx)
+    (vdir / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+
+
+def _next_version_name(manifest: dict) -> str:
+    existing = manifest.get("versions", [])
+    if not existing:
+        return "v0"
+    max_num = max(int(v[1:]) for v in existing)
+    return f"v{max_num + 1}"
+
+
+def _extract_sentence_audio(project: str, chunk_idx: int, sent_idx: int, output_path: Path):
+    """Extract a single sentence's audio from a chunk MP3."""
+    proj = config.project_dir(project)
+    mp3_path = proj / "_tts_chunks" / f"chunk_{chunk_idx:03d}.mp3"
+    json_path = proj / "_tts_chunks" / f"chunk_{chunk_idx:03d}.json"
+    alignment = json.loads(json_path.read_text(encoding="utf-8"))
+    sentences = alignment_to_sentences(alignment)
+    if sent_idx >= len(sentences):
+        raise IndexError(f"Sentence {sent_idx} not found (chunk has {len(sentences)})")
+    target = sentences[sent_idx]
+    subprocess.run([
+        "ffmpeg", "-y", "-i", str(mp3_path),
+        "-ss", f"{target['start_sec']:.6f}", "-to", f"{target['end_sec']:.6f}",
+        "-c:a", "libmp3lame", "-q:a", "2",
+        str(output_path)
+    ], check=True, capture_output=True)
+
+
+def _extract_sentence_alignment(alignment: dict, sent_idx: int) -> tuple[dict, dict]:
+    """Extract alignment data for a single sentence, normalized timestamps to 0."""
+    sentences = alignment_to_sentences(alignment)
+    if sent_idx >= len(sentences):
+        raise IndexError(f"Sentence {sent_idx} not found")
+    target = sentences[sent_idx]
+    first_idx = target["first_char_idx"]
+    last_idx = target["last_char_idx"]
+    cut_start = target["start_sec"]
+    chars = alignment["characters"]
+    starts = alignment["character_start_times_seconds"]
+    ends = alignment["character_end_times_seconds"]
+    return {
+        "characters": list(chars[first_idx:last_idx + 1]),
+        "character_start_times_seconds": [round(ts - cut_start, 6) for ts in starts[first_idx:last_idx + 1]],
+        "character_end_times_seconds": [round(ts - cut_start, 6) for ts in ends[first_idx:last_idx + 1]],
+    }, target
+
+
+def _save_version(project: str, chunk_idx: int, sent_idx: int,
+                  version_name: str, mp3_path: Path, alignment: dict):
+    vdir = _version_path(project, chunk_idx, sent_idx)
+    vdir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(str(mp3_path), str(vdir / f"{version_name}.mp3"))
+    (vdir / f"{version_name}.json").write_text(
+        json.dumps(alignment, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+
+def list_versions(project: str, chunk_idx: int, sent_idx: int) -> dict:
+    """Get the version manifest for a sentence (never creates dirs)."""
+    vdir = _version_path(project, chunk_idx, sent_idx)
+    manifest_path = vdir / "manifest.json"
+    if manifest_path.exists():
+        return json.loads(manifest_path.read_text(encoding="utf-8"))
+    return {"versions": [], "active": None}
+
+
+def apply_version(project: str, chunk_idx: int, sent_idx: int, version_name: str) -> dict:
+    """Replace the current sentence in the chunk with a stored version."""
+    proj = config.project_dir(project)
+    chunk_dir = proj / "_tts_chunks"
+    mp3_path = chunk_dir / f"chunk_{chunk_idx:03d}.mp3"
+    json_path = chunk_dir / f"chunk_{chunk_idx:03d}.json"
+
+    vdir = _version_path(project, chunk_idx, sent_idx)
+    version_mp3 = vdir / f"{version_name}.mp3"
+    version_json = vdir / f"{version_name}.json"
+    if not version_mp3.exists():
+        raise FileNotFoundError(f"Version {version_name} MP3 not found")
+    if not version_json.exists():
+        raise FileNotFoundError(f"Version {version_name} alignment not found")
+
+    alignment = json.loads(json_path.read_text(encoding="utf-8"))
+    sentences = alignment_to_sentences(alignment)
+    if sent_idx >= len(sentences):
+        raise IndexError(f"Sentence {sent_idx} not found")
+    target = sentences[sent_idx]
+    cut_start = target["start_sec"]
+
+    new_alignment = json.loads(version_json.read_text(encoding="utf-8"))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        part_a = Path(tmp) / "part_a.mp3"
+        part_c = Path(tmp) / "part_c.mp3"
+        has_a = cut_start > 0.05
+        if has_a:
+            subprocess.run([
+                "ffmpeg", "-y", "-i", str(mp3_path),
+                "-ss", "0", "-to", f"{cut_start:.6f}",
+                "-c:a", "libmp3lame", "-q:a", "2", str(part_a)
+            ], check=True, capture_output=True)
+
+        chunk_dur = float(subprocess.run([
+            "ffprobe", "-v", "quiet", "-show_entries", "format=duration",
+            "-of", "csv=p=0", str(mp3_path)
+        ], capture_output=True, text=True).stdout.strip() or "0")
+        has_c = chunk_dur - target["end_sec"] > 0.05
+        if has_c:
+            subprocess.run([
+                "ffmpeg", "-y", "-i", str(mp3_path),
+                "-ss", f"{target['end_sec']:.6f}",
+                "-c:a", "libmp3lame", "-q:a", "2", str(part_c)
+            ], check=True, capture_output=True)
+
+        _splice_alignment(alignment, new_alignment, target, cut_start)
+        json_path.write_text(json.dumps(alignment, ensure_ascii=False), encoding="utf-8")
+
+        concat_list = Path(tmp) / "concat.txt"
+        lines = []
+        if has_a:
+            lines.append(f"file '{part_a}'")
+        lines.append(f"file '{str(version_mp3)}'")
+        if has_c:
+            lines.append(f"file '{part_c}'")
+        concat_list.write_text("\n".join(lines))
+        output_mp3 = Path(tmp) / "output.mp3"
+        subprocess.run([
+            "ffmpeg", "-y", "-f", "concat", "-safe", "0",
+            "-i", str(concat_list), "-c:a", "libmp3lame", "-q:a", "2", str(output_mp3)
+        ], check=True, capture_output=True)
+        shutil.move(str(output_mp3), str(mp3_path))
+
+    manifest = _get_or_create_manifest(project, chunk_idx, sent_idx)
+    manifest["active"] = version_name
+    _save_manifest(project, chunk_idx, sent_idx, manifest)
+
+    return {"status": "ok", "chunk": chunk_idx, "sentence": sent_idx, "version": version_name}
+
+
 # ── Find ─────────────────────────────────────────────────────────────────────
 
 def find(project: str, word: str, chunk_idx: int | None = None,
@@ -308,14 +472,14 @@ def show(project: str, chunk_idx: int, sent_idx: int) -> dict:
 def fix(project: str, chunk_idx: int, sent_idx: int,
         new_text: str | None = None) -> dict:
     """
-    Surgically replace one sentence in a chunk.
+    Surgically replace one sentence in a chunk with version tracking.
 
-    1. Cut chunk into 3 parts at sentence boundaries
-    2. Regenerate the middle sentence via ElevenLabs
-    3. Stitch back together and update alignment JSON
-    4. Return duration delta
-
-    Without new_text, regenerates same text for pronunciation fix.
+    1. Check for existing versions; if first fix, extract original as v0
+    2. Cut chunk into 3 parts at sentence boundaries
+    3. Regenerate the middle sentence via ElevenLabs
+    4. Save regenerated audio as new version
+    5. Stitch back together and update alignment JSON
+    6. Return duration delta + version info
     """
     proj = config.project_dir(project)
     chunk_dir = proj / "_tts_chunks"
@@ -344,7 +508,18 @@ def fix(project: str, chunk_idx: int, sent_idx: int,
     old_duration = cut_end - cut_start
     text_to_generate = new_text if new_text else target["text"]
 
-    print(f"  ✂ Cutting chunk {chunk_idx}, sentence {sent_idx}")
+    # ── Save original as v0 if this is the first fix ──
+    manifest = _get_or_create_manifest(project, chunk_idx, sent_idx)
+    if not manifest["versions"]:
+        with tempfile.TemporaryDirectory() as _tmp:
+            orig_mp3 = Path(_tmp) / "orig.mp3"
+            _extract_sentence_audio(project, chunk_idx, sent_idx, orig_mp3)
+            orig_align, _ = _extract_sentence_alignment(alignment, sent_idx)
+            _save_version(project, chunk_idx, sent_idx, "v0", orig_mp3, orig_align)
+        manifest["versions"].append("v0")
+        _save_manifest(project, chunk_idx, sent_idx, manifest)
+
+    print(f"  [cut] chunk {chunk_idx}, sentence {sent_idx}")
     print(f"     Text: {text_to_generate[:80]}...")
     print(f"     Cut: {cut_start:.3f}s -> {cut_end:.3f}s ({(old_duration):.3f}s)")
 
@@ -353,7 +528,6 @@ def fix(project: str, chunk_idx: int, sent_idx: int,
         part_a = Path(tmp) / "part_a.mp3"
         part_c = Path(tmp) / "part_c.mp3"
 
-        # Part A: everything before the sentence
         if cut_start > 0.05:
             subprocess.run([
                 "ffmpeg", "-y", "-i", str(mp3_path),
@@ -365,7 +539,6 @@ def fix(project: str, chunk_idx: int, sent_idx: int,
         else:
             has_a = False
 
-        # Part C: everything after the sentence
         chunk_dur = float(subprocess.run([
             "ffprobe", "-v", "quiet", "-show_entries", "format=duration",
             "-of", "csv=p=0", str(mp3_path)
@@ -384,7 +557,7 @@ def fix(project: str, chunk_idx: int, sent_idx: int,
 
         # ── 2. Regenerate the sentence ──
         from core import elevenlabs
-        print(f"  🎙️  Regenerating ({len(text_to_generate)} chars)...")
+        print(f"  [tts] regenerating ({len(text_to_generate)} chars)...")
         response = elevenlabs.synthesize_with_timestamps(text_to_generate)
         if response is None:
             raise RuntimeError("ElevenLabs TTS call failed.")
@@ -401,7 +574,14 @@ def fix(project: str, chunk_idx: int, sent_idx: int,
             "-of", "csv=p=0", str(new_b_path)
         ], capture_output=True, text=True).stdout.strip() or "0")
 
-        # ── 3. Stitch ──
+        # ── 3. Save as new version ──
+        new_version = _next_version_name(manifest)
+        _save_version(project, chunk_idx, sent_idx, new_version, new_b_path, new_alignment)
+        manifest["versions"].append(new_version)
+        manifest["active"] = new_version
+        _save_manifest(project, chunk_idx, sent_idx, manifest)
+
+        # ── 4. Stitch ──
         concat_list = Path(tmp) / "concat.txt"
         lines = []
         if has_a:
@@ -419,15 +599,14 @@ def fix(project: str, chunk_idx: int, sent_idx: int,
             str(output_mp3)
         ], check=True, capture_output=True)
 
-        # Replace the chunk
         shutil.move(str(output_mp3), str(mp3_path))
 
-        # ── 4. Splice alignment JSON ──
+        # ── 5. Splice alignment JSON ──
         _splice_alignment(alignment, new_alignment, target, cut_start)
         json_path.write_text(json.dumps(alignment, ensure_ascii=False), encoding="utf-8")
 
     delta = new_b_dur - old_duration
-    print(f"  ✓ Chunk {chunk_idx} updated (delta: {delta:+.3f}s)")
+    print(f"  [ok] Chunk {chunk_idx} updated (delta: {delta:+.3f}s)")
 
     return {
         "chunk": chunk_idx,
@@ -435,6 +614,8 @@ def fix(project: str, chunk_idx: int, sent_idx: int,
         "old_duration": round(old_duration, 3),
         "new_duration": round(new_b_dur, 3),
         "delta": round(delta, 3),
+        "versions": manifest["versions"],
+        "active_version": manifest["active"],
     }
 
 
@@ -494,7 +675,7 @@ def fix_words(project: str, chunk_idx: int, sent_idx: int,
         alignment, sent_idx, first_word_idx, last_word_idx
     )
 
-    print(f"  ✂ Cutting chunk {chunk_idx}, sentence {sent_idx}, words {first_word_idx}-{last_word_idx}")
+    print(f"  [cut] chunk {chunk_idx}, sentence {sent_idx}, words {first_word_idx}-{last_word_idx}")
     print(f"     Text: {text_to_generate[:80]}...")
     print(f"     Cut: {cut_start:.3f}s -> {cut_end:.3f}s ({(old_duration):.3f}s)")
 
@@ -572,7 +753,7 @@ def fix_words(project: str, chunk_idx: int, sent_idx: int,
         json_path.write_text(json.dumps(alignment, ensure_ascii=False), encoding="utf-8")
 
     delta = new_b_dur - old_duration
-    print(f"  ✓ Chunk {chunk_idx} word fix applied (delta: {delta:+.3f}s)")
+    print(f"  [ok] Chunk {chunk_idx} word fix applied (delta: {delta:+.3f}s)")
 
     return {
         "chunk": chunk_idx,
