@@ -126,6 +126,8 @@ def _match_text_to_sentence(text_str: str, sentences: list, si: int, ei: int) ->
     return best_idx, best_word_start
 
 
+MIN_GAP_FRAMES = 15
+
 def _compute_item_timing(texts_list, sentences, si, ei, overlay_start_frame):
     """Map each text item to its word-level start frame via content matching."""
     text_count = len(texts_list)
@@ -137,20 +139,14 @@ def _compute_item_timing(texts_list, sentences, si, ei, overlay_start_frame):
     for i in range(text_count):
         text_str = texts_list[i]["text"]
         _, word_start = _match_text_to_sentence(text_str, sentences, si, ei)
-
-        # Narrow the search range for subsequent items to prevent collision
-        if i > 0 and timing:
-            prev_frame = timing[-1]["start_frame"]
-            # Skip ahead: find the sentence whose start_sec maps beyond the previous item
-            for s_idx in range(si, ei + 1):
-                s = sentences[s_idx]
-                words = s.get("words", [])
-                sw = words[0]["start_sec"] if words else s["start_sec"]
-                if FR(sw) - overlay_start_frame > prev_frame + 15:
-                    si = s_idx
-                    break
-
         frame = FR(word_start) - overlay_start_frame
+
+        # Enforce minimum gap from previous item to prevent duplicate/collided frames
+        if timing:
+            prev_frame = timing[-1]["start_frame"]
+            if frame < prev_frame + MIN_GAP_FRAMES:
+                frame = prev_frame + MIN_GAP_FRAMES
+
         timing.append({"text_index": i, "start_frame": max(0, frame)})
 
     return timing
@@ -274,12 +270,33 @@ def compile_design(project: str) -> dict:
                 texts_list, sentences, si, ei, s_f
             ) if ov.get("layout") in PROGRESSIVE_LAYOUTS and text_count > 1 else None
 
+            if item_timing:
+                for it in item_timing:
+                    idx = it["text_index"]
+                    texts_list[idx]["delay_frames"] = it["start_frame"]
+                    for a in anims_list:
+                        if a["target_index"] == idx:
+                            a["start_frame_from_scene_start"] = it["start_frame"]
+
+            block_dur_f = e_f - s_f
+
+            trans_in_frames = 15
+            if block_dur_f < 90:
+                trans_in_frames = 3
+            elif block_dur_f < 180:
+                trans_in_frames = 8
+
+            for a in anims_list:
+                max_anim = max(10, int(block_dur_f * 0.25))
+                if a["duration_frames"] > max_anim:
+                    a["duration_frames"] = max_anim
+
             container_css = ov.get("container_css") if is_dynamic else None
 
             overlay_blocks.append({
                 "id": overlay_id,
                 "start_frame": s_f,
-                "duration_frames": e_f - s_f,
+                "duration_frames": block_dur_f,
                 "start_sec": round(ss, 3),
                 "end_sec": round(ee, 3),
                 "layout": ov["layout"],
@@ -287,8 +304,8 @@ def compile_design(project: str) -> dict:
                 "animations": anims_list,
                 "background_css": ov.get("background_css"),
                 "container_css": container_css,
-                "transition_in": default_transition(),
-                "transition_out": default_transition(),
+                "transition_in": {"type": "fade", "frames": trans_in_frames},
+                "transition_out": {"type": "fade", "frames": trans_in_frames},
                 "style_summary": ov.get("summary", ""),
                 "sentence_start_idx": si,
                 "sentence_end_idx": ei,

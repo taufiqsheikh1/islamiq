@@ -9,6 +9,7 @@ Usage:
   python -m core.audio_fix <project> find <word> [--chunk N] [--time <s>]
   python -m core.audio_fix <project> fix <chunk> <sent> [--new-text "..."]
   python -m core.audio_fix <project> show <chunk> <sent>
+  python -m core.audio_fix <project> fix-bulk <chunk> '<sent_ver_map.json>'
 """
 from __future__ import annotations
 import json, shutil, subprocess, sys, tempfile
@@ -84,13 +85,14 @@ def alignment_to_sentences(alignment: dict) -> list[dict]:
     starts_arr = alignment["character_start_times_seconds"]
     ends_arr = alignment["character_end_times_seconds"]
 
+    eps = 1e-4
     for sent in sentences:
         first_idx = None
         last_idx = None
         for i, (s, e) in enumerate(zip(starts_arr, ends_arr)):
-            if e >= sent["start_sec"] and first_idx is None:
+            if s >= sent["start_sec"] - eps and first_idx is None:
                 first_idx = i
-            if s <= sent["end_sec"]:
+            if e <= sent["end_sec"] + eps:
                 last_idx = i
         sent["first_char_idx"] = first_idx or 0
         sent["last_char_idx"] = last_idx or 0
@@ -291,7 +293,15 @@ def apply_version(project: str, chunk_idx: int, sent_idx: int, version_name: str
     if sent_idx >= len(sentences):
         raise IndexError(f"Sentence {sent_idx} not found")
     target = sentences[sent_idx]
-    cut_start = target["start_sec"]
+
+    # Use character-level timestamps for audio cutting
+    starts_arr = alignment["character_start_times_seconds"]
+    ends_arr   = alignment["character_end_times_seconds"]
+    first_idx, last_idx = _find_sentence_char_range(
+        starts_arr, ends_arr, target["start_sec"], target["end_sec"]
+    )
+    cut_start = starts_arr[first_idx]
+    cut_end   = ends_arr[last_idx]
 
     new_alignment = json.loads(version_json.read_text(encoding="utf-8"))
 
@@ -310,11 +320,11 @@ def apply_version(project: str, chunk_idx: int, sent_idx: int, version_name: str
             "ffprobe", "-v", "quiet", "-show_entries", "format=duration",
             "-of", "csv=p=0", str(mp3_path)
         ], capture_output=True, text=True).stdout.strip() or "0")
-        has_c = chunk_dur - target["end_sec"] > 0.05
+        has_c = chunk_dur - cut_end > 0.05
         if has_c:
             subprocess.run([
                 "ffmpeg", "-y", "-i", str(mp3_path),
-                "-ss", f"{target['end_sec']:.6f}",
+                "-ss", f"{cut_end:.6f}",
                 "-c:a", "libmp3lame", "-q:a", "2", str(part_c)
             ], check=True, capture_output=True)
 
@@ -470,7 +480,8 @@ def show(project: str, chunk_idx: int, sent_idx: int) -> dict:
 # ── Fix ──────────────────────────────────────────────────────────────────────
 
 def fix(project: str, chunk_idx: int, sent_idx: int,
-        new_text: str | None = None) -> dict:
+        new_text: str | None = None,
+        save_only: bool = False) -> dict:
     """
     Surgically replace one sentence in a chunk with version tracking.
 
@@ -478,8 +489,12 @@ def fix(project: str, chunk_idx: int, sent_idx: int,
     2. Cut chunk into 3 parts at sentence boundaries
     3. Regenerate the middle sentence via ElevenLabs
     4. Save regenerated audio as new version
-    5. Stitch back together and update alignment JSON
+    5. If save_only=False: stitch back together and update alignment JSON
     6. Return duration delta + version info
+
+    When save_only=True, only the version files are saved — the chunk is
+    left unchanged. Call apply_versions_bulk() later to apply all saved
+    versions simultaneously (no cascade drift).
     """
     proj = config.project_dir(project)
     chunk_dir = proj / "_tts_chunks"
@@ -503,10 +518,18 @@ def fix(project: str, chunk_idx: int, sent_idx: int,
         )
 
     target = sentences[sent_idx]
-    cut_start = target["start_sec"]
-    cut_end = target["end_sec"]
-    old_duration = cut_end - cut_start
     text_to_generate = new_text if new_text else target["text"]
+
+    # Use character-level timestamps for audio cutting (more precise than
+    # word-level sentence timing, which can drift after previous splices).
+    starts_arr = alignment["character_start_times_seconds"]
+    ends_arr   = alignment["character_end_times_seconds"]
+    first_idx, last_idx = _find_sentence_char_range(
+        starts_arr, ends_arr, target["start_sec"], target["end_sec"]
+    )
+    cut_start = starts_arr[first_idx]
+    cut_end   = ends_arr[last_idx]
+    old_duration = cut_end - cut_start
 
     # ── Save original as v0 if this is the first fix ──
     manifest = _get_or_create_manifest(project, chunk_idx, sent_idx)
@@ -520,7 +543,10 @@ def fix(project: str, chunk_idx: int, sent_idx: int,
         _save_manifest(project, chunk_idx, sent_idx, manifest)
 
     print(f"  [cut] chunk {chunk_idx}, sentence {sent_idx}")
-    print(f"     Text: {text_to_generate[:80]}...")
+    try:
+        print(f"     Text: {text_to_generate[:60]}...")
+    except UnicodeEncodeError:
+        print(f"     Text: ({len(text_to_generate)} chars, non-ASCII)")
     print(f"     Cut: {cut_start:.3f}s -> {cut_end:.3f}s ({(old_duration):.3f}s)")
 
     # ── 1. Extract parts A and C ──
@@ -580,6 +606,20 @@ def fix(project: str, chunk_idx: int, sent_idx: int,
         manifest["versions"].append(new_version)
         manifest["active"] = new_version
         _save_manifest(project, chunk_idx, sent_idx, manifest)
+
+        if save_only:
+            print(f"  [saved-only] sent[{sent_idx}] → {new_version} saved without patching")
+            delta = new_b_dur - old_duration
+            return {
+                "chunk": chunk_idx,
+                "sentence": sent_idx,
+                "old_duration": round(old_duration, 3),
+                "new_duration": round(new_b_dur, 3),
+                "delta": round(delta, 3),
+                "versions": manifest["versions"],
+                "active_version": manifest["active"],
+                "save_only": True,
+            }
 
         # ── 4. Stitch ──
         concat_list = Path(tmp) / "concat.txt"
@@ -807,6 +847,31 @@ def _splice_word_alignment(alignment: dict, new_alignment: dict,
     alignment["character_end_times_seconds"] = pre_ends + new_ends + post_ends
 
 
+def _find_sentence_char_range(starts: list[float], ends: list[float],
+                              start_sec: float, end_sec: float,
+                              eps: float = 1e-4) -> tuple[int, int]:
+    """Find first/last character index within a sentence's time range.
+
+    Uses epsilon tolerance to avoid floating-point boundary misses where
+    a character's end_time is infinitesimally below start_sec.
+
+    For the END boundary, uses `end <= end_sec + eps` rather than
+    `start <= end_sec + eps` — this prevents including pause/breath
+    characters that the TTS inserts after the last word's character
+    ends. Such pauses have `start == end_sec` but `end >> end_sec`,
+    and including them inflates the splice delta, causing downstream
+    drift on every fix.
+    """
+    first_idx = None
+    last_idx = None
+    for i, (s, e) in enumerate(zip(starts, ends)):
+        if s >= start_sec - eps and first_idx is None:
+            first_idx = i
+        if e <= end_sec + eps:
+            last_idx = i
+    return first_idx or 0, last_idx or 0
+
+
 def _splice_alignment(alignment: dict, new_alignment: dict,
                       target_sentence: dict, cut_start: float):
     """Splice new_alignment into alignment at target_sentence position."""
@@ -814,8 +879,14 @@ def _splice_alignment(alignment: dict, new_alignment: dict,
     starts = alignment["character_start_times_seconds"]
     ends = alignment["character_end_times_seconds"]
 
-    pre_end_idx = target_sentence["first_char_idx"]
-    post_start_idx = target_sentence["last_char_idx"] + 1
+    # Recompute character indices from time boundaries (not from stored
+    # first/last_char_idx which can drift after previous splices modify the
+    # character array size / spacing).
+    first_idx, last_idx = _find_sentence_char_range(
+        starts, ends, target_sentence["start_sec"], target_sentence["end_sec"]
+    )
+    pre_end_idx = first_idx
+    post_start_idx = last_idx + 1
     pre_duration = cut_start
 
     # Part A: unchanged (up to first_char_idx)
@@ -858,6 +929,190 @@ def _splice_alignment(alignment: dict, new_alignment: dict,
     alignment["character_end_times_seconds"] = pre_ends + new_ends + post_ends
 
 
+def apply_versions_bulk(project: str, chunk_idx: int,
+                        version_map: dict[int, str]) -> dict:
+    """
+    Apply multiple version replacements to a chunk simultaneously.
+
+    version_map = {sent_idx: version_name, ...}
+    e.g. {0: "v1", 1: "v1", 8: "v1"}
+
+    Cuts the ORIGINAL chunk audio at ALL sentence boundaries first,
+    places ALL version MP3s, then stitches once — no cascade drift.
+    """
+    _backup_chunk(project, chunk_idx)
+    proj = config.project_dir(project)
+    chunk_dir = proj / "_tts_chunks"
+    mp3_path = chunk_dir / f"chunk_{chunk_idx:03d}.mp3"
+    json_path = chunk_dir / f"chunk_{chunk_idx:03d}.json"
+
+    if not mp3_path.exists() or not json_path.exists():
+        raise FileNotFoundError(f"chunk_{chunk_idx:03d} files not found.")
+
+    alignment = json.loads(json_path.read_text(encoding="utf-8"))
+    chars = alignment["characters"]
+    starts = alignment["character_start_times_seconds"]
+    ends = alignment["character_end_times_seconds"]
+    sentences = alignment_to_sentences(alignment)
+
+    sorted_idx = sorted(version_map.keys())
+
+    # Load all version alignment data upfront
+    v_data = []
+    for sent_idx in sorted_idx:
+        ver_name = version_map[sent_idx]
+        if sent_idx >= len(sentences):
+            raise IndexError(
+                f"Sentence {sent_idx} not found (chunk has {len(sentences)})"
+            )
+        target = sentences[sent_idx]
+        first_idx, last_idx = _find_sentence_char_range(
+            starts, ends, target["start_sec"], target["end_sec"]
+        )
+        vdir = _version_path(project, chunk_idx, sent_idx)
+        ver_json = vdir / f"{ver_name}.json"
+        if not ver_json.exists():
+            raise FileNotFoundError(
+                f"Version {ver_name} for sent {sent_idx} not found"
+            )
+        v1a = json.loads(ver_json.read_text(encoding="utf-8"))
+        v_data.append({
+            "sent_idx": sent_idx, "ver_name": ver_name,
+            "first_idx": first_idx, "last_idx": last_idx,
+            "start_sec": target["start_sec"], "end_sec": target["end_sec"],
+            "v1_alignment": v1a,
+        })
+
+    print(f"  [bulk] {len(v_data)} replacement(s) on chunk {chunk_idx}")
+    for v in v_data:
+        print(f"    sent[{v['sent_idx']}] {v['ver_name']}: chars {v['first_idx']}-{v['last_idx']}, "
+              f"time {v['start_sec']:.3f}-{v['end_sec']:.3f}, "
+              f"({len(v['v1_alignment']['characters'])} chars)")
+
+    # ── 1. Direct-construct the alignment ──
+    final_chars: list[str] = []
+    final_starts: list[float] = []
+    final_ends: list[float] = []
+    offset = 0.0
+    prev_last_idx = -1
+
+    for v in v_data:
+        first_idx = v["first_idx"]
+        last_idx = v["last_idx"]
+        v1a = v["v1_alignment"]
+
+        # Inter-sentence gap between previous fix and this fix
+        gap_start = prev_last_idx + 1
+        gap_end = first_idx - 1
+        if gap_start <= gap_end:
+            gap_orig_start = starts[gap_start]
+            for i in range(gap_start, gap_end + 1):
+                shift = offset - gap_orig_start
+                final_chars.append(chars[i])
+                final_starts.append(starts[i] + shift)
+                final_ends.append(ends[i] + shift)
+            offset = final_ends[-1] if final_ends else offset
+
+        # Left boundary space (prevent word merging)
+        v1_chars = list(v1a["characters"])
+        v1_starts = list(v1a["character_start_times_seconds"])
+        v1_ends = list(v1a["character_end_times_seconds"])
+        if (final_chars and v1_chars
+                and not final_chars[-1].isspace()
+                and not v1_chars[0].isspace()):
+            t = final_ends[-1]
+            final_chars.append(" ")
+            final_starts.append(t)
+            final_ends.append(t)
+
+        # Version chars (offset by current time)
+        for ch, s, e in zip(v1_chars, v1_starts, v1_ends):
+            final_chars.append(ch)
+            final_starts.append(s + offset)
+            final_ends.append(e + offset)
+        offset = final_ends[-1] if final_ends else offset
+        prev_last_idx = last_idx
+
+    # Final gap after last fix
+    gap_start = prev_last_idx + 1
+    if gap_start < len(chars):
+        gap_orig_start = starts[gap_start]
+        for i in range(gap_start, len(chars)):
+            shift = offset - gap_orig_start
+            final_chars.append(chars[i])
+            final_starts.append(starts[i] + shift)
+            final_ends.append(ends[i] + shift)
+
+    # ── 2. Construct the audio ──
+    import subprocess, tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmpdir = Path(tmp)
+        concat_lines = []
+        prev_end = 0.0
+
+        for v in v_data:
+            start_sec = v["start_sec"]
+            end_sec = v["end_sec"]
+
+            # Gap segment before this fix (from prev_end to start_sec)
+            if prev_end < start_sec - 0.001:
+                gp = tmpdir / f"gap_{v['sent_idx']}.mp3"
+                subprocess.run([
+                    "ffmpeg", "-y", "-i", str(mp3_path),
+                    "-ss", f"{prev_end:.6f}", "-to", f"{start_sec:.6f}",
+                    "-c:a", "libmp3lame", "-q:a", "2", str(gp)
+                ], check=True, capture_output=True)
+                concat_lines.append(f"file '{gp}'")
+
+            # Version MP3
+            ver_mp3 = (_version_path(project, chunk_idx, v["sent_idx"])
+                       / f"{v['ver_name']}.mp3")
+            if not ver_mp3.exists():
+                raise FileNotFoundError(f"Version MP3 not found: {ver_mp3}")
+            concat_lines.append(f"file '{ver_mp3}'")
+            prev_end = end_sec
+
+        # Final gap after last fix
+        if prev_end < float(subprocess.run([
+            "ffprobe", "-v", "quiet", "-show_entries", "format=duration",
+            "-of", "csv=p=0", str(mp3_path)
+        ], capture_output=True, text=True).stdout.strip() or "0") - 0.001:
+            gp = tmpdir / "gap_final.mp3"
+            subprocess.run([
+                "ffmpeg", "-y", "-i", str(mp3_path),
+                "-ss", f"{prev_end:.6f}",
+                "-c:a", "libmp3lame", "-q:a", "2", str(gp)
+            ], check=True, capture_output=True)
+            concat_lines.append(f"file '{gp}'")
+
+        # Concatenate all parts
+        concat_file = tmpdir / "concat.txt"
+        concat_file.write_text("\n".join(concat_lines))
+        output_mp3 = tmpdir / "output.mp3"
+        subprocess.run([
+            "ffmpeg", "-y", "-f", "concat", "-safe", "0",
+            "-i", str(concat_file),
+            "-c:a", "libmp3lame", "-q:a", "2", str(output_mp3)
+        ], check=True, capture_output=True)
+        shutil.move(str(output_mp3), str(mp3_path))
+
+    # ── 3. Write alignment ──
+    alignment["characters"] = final_chars
+    alignment["character_start_times_seconds"] = final_starts
+    alignment["character_end_times_seconds"] = final_ends
+    json_path.write_text(json.dumps(alignment, ensure_ascii=False), encoding="utf-8")
+
+    # ── 4. Update manifests ──
+    for v in v_data:
+        manifest = _get_or_create_manifest(project, chunk_idx, v["sent_idx"])
+        manifest["active"] = v["ver_name"]
+        _save_manifest(project, chunk_idx, v["sent_idx"], manifest)
+
+    print(f"  [ok] Chunk {chunk_idx} rebuilt with {len(v_data)} replacement(s)")
+    return {"status": "ok", "chunk": chunk_idx, "replacements": len(v_data)}
+
+
 # ── CLI ──────────────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
@@ -866,6 +1121,7 @@ if __name__ == "__main__":
         print("  find       <word> [--chunk N] [--time <s>]")
         print("  fix        <chunk> <sent> [--new-text \"...\"]")
         print("  fix-words  <chunk> <sent> <first_word> <last_word> [--new-text \"...\"]")
+        print("  fix-bulk   <chunk> <sent_ver_map.json>")
         print("  show       <chunk> <sent>")
         print("  backup     <chunk>")
         print("  restore    <chunk>")
@@ -924,6 +1180,16 @@ if __name__ == "__main__":
                 new_text = sys.argv[idx + 1]
 
         result = fix_words(project, chunk_arg, sent_arg, first_w, last_w, new_text=new_text)
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+
+    elif op == "fix-bulk":
+        if len(sys.argv) < 5:
+            print("Usage: python -m core.audio_fix <project> fix-bulk <chunk> <sent_ver_map.json>")
+            sys.exit(1)
+        chunk_arg = int(sys.argv[3])
+        version_map = json.loads(sys.argv[4])
+        version_map = {int(k): v for k, v in version_map.items()}
+        result = apply_versions_bulk(project, chunk_arg, version_map)
         print(json.dumps(result, indent=2, ensure_ascii=False))
 
     elif op == "show":

@@ -52,7 +52,7 @@ islamiq/
 | `core/tree_plan.py` | Compiles design.yaml → production_plan.json |
 | `core/review_plan.py` | Viewer timeline analysis, layout/duration warnings |
 | `core/plan_tools.py` | Sync timings, stage assets, validate plans |
-| `core/audio_fix.py` | Surgical audio sentence replacement (find + fix) |
+| `core/audio_fix.py` | Surgical audio sentence replacement (find + fix + fix-bulk) |
 | `core/image_gen.py` | Pollinations.AI image generation |
 | `pipeline/preview.py` | Placeholder images + Remotion Studio prep |
 | `run.py tts` | Generate audio + SRT from script.txt |

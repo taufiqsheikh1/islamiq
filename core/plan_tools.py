@@ -57,6 +57,7 @@ def sync_overlay_timings(plan: dict, sentence_map: dict) -> dict:
         block["end_sec"] = round(end_s, 3)
         block["start_frame"] = sec_to_frame(start_s, fps)
         block["duration_frames"] = sec_to_frame(end_s, fps) - block["start_frame"]
+
     plan["meta"]["total_duration_sec"] = sentences[-1]["end_sec"]
     return plan
 

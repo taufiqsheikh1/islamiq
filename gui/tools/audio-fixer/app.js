@@ -5,6 +5,28 @@ let sentences = [];
 let isPlaying = false;
 let activeEditIdx = -1;
 
+let pendingVersions = {}; // {chunkNum: {sentIdx: versionName}}
+let pendingChunksCache = null;
+
+function loadPendingState() {
+  try {
+    const s = sessionStorage.getItem("af_pending");
+    if (s) pendingVersions = JSON.parse(s);
+  } catch (e) { pendingVersions = {}; }
+}
+function savePendingState() {
+  sessionStorage.setItem("af_pending", JSON.stringify(pendingVersions));
+  pendingChunksCache = null;
+}
+function isPending(sent) {
+  return pendingVersions[sent.chunk] && pendingVersions[sent.chunk][sent.local_index] !== undefined;
+}
+function pendingChunkCount() {
+  if (pendingChunksCache === null) pendingChunksCache = Object.keys(pendingVersions).length;
+  return pendingChunksCache;
+}
+loadPendingState();
+
 const audio = document.getElementById("audio-player");
 const scriptContent = document.getElementById("script-content");
 const loadingEl = document.getElementById("loading");
@@ -100,7 +122,10 @@ function createSentenceBlock(sent, sIdx) {
 
   // Apply state classes
   const hasVersions = (sent.versions || []).length > 0;
-  if (hasVersions) block.classList.add("fixed");
+  const pending = hasVersions && isPending(sent);
+  const applied = hasVersions && !pending;
+  if (applied) block.classList.add("fixed");
+  if (pending) block.classList.add("pending");
   if (sent.editedText) block.classList.add("edited");
 
   // Status dot
@@ -108,6 +133,7 @@ function createSentenceBlock(sent, sIdx) {
     const dot = document.createElement("span");
     dot.className = "status-dot";
     if (sent.editedText) dot.classList.add("edited");
+    else if (pending) dot.classList.add("pending");
     else dot.classList.add("fixed");
     block.appendChild(dot);
   }
@@ -271,6 +297,7 @@ function updateDot(sIdx, block) {
   const sent = sentences[sIdx];
   const hasVersions = (sent.versions || []).length > 0;
   const isEdited = !!sent.editedText;
+  const pending = hasVersions && isPending(sent);
   let dot = block.querySelector(".status-dot");
 
   if (hasVersions || isEdited) {
@@ -281,6 +308,7 @@ function updateDot(sIdx, block) {
     }
     dot.className = "status-dot";
     if (isEdited) dot.classList.add("edited");
+    else if (pending) dot.classList.add("pending");
     else dot.classList.add("fixed");
   } else if (dot) {
     dot.remove();
@@ -296,7 +324,7 @@ async function regenerateSentence(sIdx) {
     return;
   }
 
-  const body = { chunk: sent.chunk, sentence: sent.local_index };
+  const body = { chunk: sent.chunk, sentence: sent.local_index, save_only: true };
   if (sent.editedText) body.new_text = sent.editedText;
 
   const block = document.querySelector(".sentence-block[data-s-idx=\"" + sIdx + "\"]");
@@ -319,6 +347,14 @@ async function regenerateSentence(sIdx) {
     showToast("Generated " + (result.active_version || "") + " for chunk " + sent.chunk, "success");
     setStatus("Generated " + (result.active_version || ""), "success");
     playVersion(sIdx, result.active_version);
+
+    const ch = sent.chunk;
+    const si = sent.local_index;
+    if (!pendingVersions[ch]) pendingVersions[ch] = {};
+    pendingVersions[ch][si] = result.active_version;
+    savePendingState();
+    updateBulkButton();
+
     await reloadData();
 
   } catch (err) {
@@ -332,6 +368,7 @@ async function regenerateSentence(sIdx) {
     if (block) block.classList.remove("generating");
     if (regenBtn) regenBtn.classList.remove("spinning");
     updateStats();
+    updateBulkButton();
   }
 }
 
@@ -361,6 +398,12 @@ async function cycleVersion(sIdx, direction) {
 
     playVersion(sIdx, newVersion);
     showToast("Switched to " + newVersion, "info");
+
+    if (pendingVersions[sent.chunk]) {
+      pendingVersions[sent.chunk][sent.local_index] = newVersion;
+      savePendingState();
+    }
+
     await reloadData();
 
   } catch (err) {
@@ -480,11 +523,76 @@ async function reloadData() {
     sentences = data.sentences || [];
     renderScript();
     updateStats();
+    updateBulkButton();
     if (pane) pane.scrollTop = scrollTop;
   } catch (err) {
     showToast("Reload failed: " + err.message, "error");
   }
 }
+
+// ── Bulk Apply ──
+
+function updateBulkButton() {
+  const btn = document.getElementById("btn-bulk-apply");
+  const cnt = pendingChunkCount();
+  if (cnt > 0) {
+    btn.disabled = false;
+    btn.textContent = "Bulk Apply (" + cnt + " chunk" + (cnt > 1 ? "s" : "") + ")";
+  } else {
+    btn.disabled = true;
+    btn.textContent = "Bulk Apply";
+  }
+}
+
+async function bulkApply() {
+  const chunks = Object.keys(pendingVersions);
+  if (chunks.length === 0) return;
+
+  setStatus("Bulk applying...", "");
+  const btn = document.getElementById("btn-bulk-apply");
+  btn.disabled = true;
+  btn.classList.add("busy");
+
+  try {
+    for (const chunkStr of chunks) {
+      const chunk = parseInt(chunkStr);
+      const targetSents = pendingVersions[chunk];
+      if (!targetSents || Object.keys(targetSents).length === 0) continue;
+
+      const versionMap = {};
+      for (const sent of sentences) {
+        if (sent.chunk === chunk && targetSents[sent.local_index] !== undefined && sent.active_version && sent.active_version !== "v0") {
+          versionMap[sent.local_index] = sent.active_version;
+        }
+      }
+      if (Object.keys(versionMap).length === 0) continue;
+
+      const res = await fetch("/api/project/" + encodeURIComponent(project) + "/fix-bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chunk, versions: versionMap }),
+      });
+      const result = await res.json();
+      if (result.error) throw new Error(result.error);
+    }
+
+    pendingVersions = {};
+    savePendingState();
+    updateBulkButton();
+    showToast("Bulk apply complete", "success");
+    setStatus("Bulk apply complete", "success");
+    await reloadData();
+  } catch (err) {
+    showToast("Bulk apply failed: " + err.message, "error");
+    setStatus("Bulk apply failed", "error");
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("busy");
+    updateBulkButton();
+  }
+}
+
+document.getElementById("btn-bulk-apply").addEventListener("click", bulkApply);
 
 // ── Rejoin / Remap ──
 
@@ -542,13 +650,18 @@ function setStatus(msg, type) {
 }
 
 function updateStats() {
-  let fixedCount = 0;
+  let fixedCount = 0, pendingCount = 0;
   for (const s of sentences) {
-    if ((s.versions || []).length > 0) fixedCount++;
+    if ((s.versions || []).length > 0) {
+      if (isPending(s)) pendingCount++;
+      else fixedCount++;
+    }
   }
   const editedCount = sentences.filter(s => s.editedText).length;
-  const label = fixedCount + " / " + sentences.length + " fixed";
-  document.getElementById("stats-label").textContent = editedCount > 0 ? label + " + " + editedCount + " edited" : label;
+  let label = fixedCount + " / " + sentences.length + " applied";
+  if (pendingCount > 0) label = pendingCount + " pending, " + label;
+  if (editedCount > 0) label += " + " + editedCount + " edited";
+  document.getElementById("stats-label").textContent = label;
 }
 
 loadProjects();
