@@ -114,19 +114,23 @@ overlays:
     summary: "Arabic verse display"
     texts:
       - ["Arabic text here", arabic, sacred_arabic]
+      - ["— সূরা আন-নিসা, ৪:১৩৬ —", reference, sacred_reference]
 
   - sent: [9, 10]
     layout: verse_card
     summary: "Bengali translation"
     texts:
       - ["বাংলা অনুবাদ এখানে", translation, sacred_translation]
+      - ["— সূরা আন-নিসা, ৪:১৩৬ —", reference, sacred_reference]
 ```
 
 ### Rules
 - Arabic text: `arabic` style + `sacred_arabic` preset
 - Translation: `translation` style + `sacred_translation` preset
+- Verse reference: `reference` style + `sacred_reference` preset — shows below the Arabic/translation text in muted gold
 - Arabic and translation go in **separate overlay blocks**
 - Each Quranic ayah or Kalima gets exactly 1 Arabic overlay + 1 translation overlay
+- **Every Quranic ayah must include a reference text item** — format: `— সূরা [BanglaName], [surah#]:[ayah#] —`
 - Never write Arabic from memory — use `webfetch` for API
 
 ### Texts Format — Two Variants

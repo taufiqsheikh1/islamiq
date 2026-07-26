@@ -20,6 +20,7 @@ FR = lambda s: round(s * FPS)
 PRESETS = {
     "sacred_arabic":      {"type": "scaleIn", "dur_f": 35, "delay_f": 0,  "from_y": None},
     "sacred_translation": {"type": "fadeIn",  "dur_f": 30, "delay_f": 30, "from_y": None},
+    "sacred_reference":   {"type": "fadeIn",  "dur_f": 20, "delay_f": 0,  "from_y": None},
     "body_fade":          {"type": "fadeIn",  "dur_f": 30, "delay_f": 0,  "from_y": None},
 }
 

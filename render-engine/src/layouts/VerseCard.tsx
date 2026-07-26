@@ -79,18 +79,20 @@ export const VerseCard: React.FC<Props> = ({ texts, animations }) => {
         const anim = animations.find((a) => a.target_index === idx);
         const p = anim ? getAnimProgress(anim, frame) : 1;
         const y = (1 - p) * 30;
+        const isRef = t.style === "reference";
         return (
           <p
             key={idx}
             style={{
-              fontSize: t.style === "title" ? 36 : 32,
-              fontWeight: t.style === "title" ? 700 : 500,
-              color: t.style === "title" ? "#f5d78e" : "#d4e0d4",
+              fontSize: isRef ? 26 : t.style === "title" ? 36 : 32,
+              fontWeight: isRef ? 400 : t.style === "title" ? 700 : 500,
+              color: isRef ? "rgba(245, 215, 142, 0.7)" : t.style === "title" ? "#f5d78e" : "#d4e0d4",
               textAlign: "center",
               fontStyle: t.style === "translation" ? "italic" : "normal",
+              letterSpacing: isRef ? "2px" : "normal",
               opacity: p,
               transform: `translateY(${y}px)`,
-              margin: "4px 0",
+              margin: isRef ? "12px 0 4px" : "4px 0",
               lineHeight: 1.5,
               textShadow: "0 2px 12px rgba(0,0,0,0.5)",
             }}

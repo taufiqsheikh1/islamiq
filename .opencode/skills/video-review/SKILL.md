@@ -76,6 +76,7 @@ description: Validation rules for reviewing video plans — visual rhythm, sync 
 | Using any legacy layout name other than `verse_card` | Use `dynamic` for everything else |
 | Hand-writing start_sec/end_sec | Use `sentence_range` indices — compiler resolves from sentence_map |
 | Missing Kalima/Hadith overlays | Scan script for ALL sacred Arabic, not just Quranic references |
+| Missing verse references | Every verse_card with Quranic text must include a `reference` style item showing the Surah/Ayah |
 | Forcing image changes by stopwatch | Images follow narrative depth-splitting, not timers |
 | Flat linear processing instead of recursive depth-first | Build tree: full script → split → split deeper → expand one node → review → next |
 | Repeating the same CSS composition across overlays | Each overlay gets a fresh visual treatment |

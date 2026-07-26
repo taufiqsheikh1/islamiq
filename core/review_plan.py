@@ -243,11 +243,32 @@ def timeline(project: str):
     if sync_issues == 0:
         print("  ✓ All speech-visual sync checks passed.")
 
+    # ── VERSE REFERENCE CHECK ──────────────────────────────────────────
+    print(f"\n{'='*80}")
+    print("VERSE REFERENCE CHECK:")
+    NON_QURANIC_KEYWORDS = ["kalima", "shahada", "bismillah", "dua", "supplication"]
+    missing_refs = 0
+    for ov in overlays:
+        if ov.get("layout") == "verse_card":
+            has_arabic = any(t.get("style") == "arabic" for t in ov.get("texts", []))
+            has_reference = any(t.get("style") == "reference" for t in ov.get("texts", []))
+            summary_lower = ov.get("style_summary", "").lower()
+            is_non_quranic = any(kw in summary_lower for kw in NON_QURANIC_KEYWORDS)
+            if has_arabic and not has_reference and not is_non_quranic:
+                missing_refs += 1
+                summary = ov.get("style_summary", "")[:60]
+                print(f"  ⚠ #{ov['id']} verse_card '{summary}' — missing reference text item")
+    if missing_refs == 0:
+        print("  ✓ All Quranic verse_card blocks include a reference.")
+    else:
+        print(f"  {missing_refs} verse_card block(s) missing references (Kalimas and supplications excluded).")
+
     # ── PROMPT INTEGRITY ────────────────────────────────────────────────
     print(f"\n{'='*80}")
     print("IMAGE PROMPT INTEGRITY CHECK:")
     prompt_issues = check_prompt_integrity(plan)
     sync_issues += prompt_issues
+    sync_issues += missing_refs
 
     print(f"\n{'='*80}")
     print(f"REVIEW COMPLETE — {sync_issues} sync issue(s) found")

@@ -66,11 +66,12 @@ Pick one **leaf image node** (deepest unexpanded node in the tree). Work on it c
 1. **Re-read the node's sentences** from script.txt.
 2. **Design the image prompt** — write a unique cinematographic prompt for this specific segment. Match the mood, setting, color palette to the node's content. Consider how the background supports text placement.
 3. **Load `video-patterns` skill** for reference on CSS composition, format, and conventions.
-4. **Design the overlays** — write CSS, set `delay_frames`, position text.
+4. **Design the overlays** — write CSS, set `delay_frames`, position text. For every verse_card containing a Quranic ayah, include a reference text item: `["— সূরা [BanglaName], [surah#]:[ayah#] —", reference, sacred_reference]`.
 5. **Review this node:**
    - Does the visual treatment complement the speech?
    - Does the image prompt serve the overlays (contrast, mood, readability)?
    - Sacred texts using `verse_card`? Numbers in Bengali numerals?
+   - **Every verse_card has its Surah/Ayah reference included?**
    - Any text hanging >8s without visual change? Split the overlay.
    - Animation staggers fit within the block duration?
    - Fix issues now. Re-read. Review again.
