@@ -110,9 +110,9 @@ class Handler(SimpleHTTPRequestHandler):
             m = re.match(r"/api/project/([^/]+)/apply-version", self.path)
             if m:
                 return self._handle_apply_version(m.group(1), body)
-            m = re.match(r"/api/project/([^/]+)/fix-bulk", self.path)
+            m = re.match(r"/api/project/([^/]+)/apply", self.path)
             if m:
-                return self._handle_fix_bulk(m.group(1), body)
+                return self._handle_apply(m.group(1), body)
             m = re.match(r"/api/project/([^/]+)/rejoin", self.path)
             if m:
                 return self._do_rejoin(m.group(1))
@@ -190,8 +190,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _handle_fix(self, project, body):
         try:
-            save_only = body.get("save_only", False)
-            result = audio_fix.fix(project, body["chunk"], body["sentence"], body.get("new_text"), save_only=save_only)
+            result = audio_fix.save_fix(project, body["chunk"], body["sentence"], body.get("new_text"))
             versions = audio_fix.list_versions(project, body["chunk"], body["sentence"])
             result["versions"] = versions.get("versions", [])
             result["active_version"] = versions.get("active")
@@ -206,13 +205,10 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception as e:
             return self._json({"error": str(e)}, 500)
 
-    def _handle_fix_bulk(self, project, body):
+    def _handle_apply(self, project, body):
         try:
             chunk = body["chunk"]
-            versions = body["versions"]
-            version_map = {int(k): v for k, v in versions.items()}
-            audio_fix._restore_chunk(project, chunk)
-            result = audio_fix.apply_versions_bulk(project, chunk, version_map)
+            result = audio_fix.apply_all_pending(project, chunk)
             return self._json(result)
         except Exception as e:
             return self._json({"error": str(e)}, 500)

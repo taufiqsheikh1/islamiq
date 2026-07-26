@@ -8,8 +8,9 @@ chunk back together, and updates the alignment data. Rejoin afterward.
 Usage:
   python -m core.audio_fix <project> find <word> [--chunk N] [--time <s>]
   python -m core.audio_fix <project> fix <chunk> <sent> [--new-text "..."]
+  python -m core.audio_fix <project> save <chunk> <sent> [--new-text "..."]
+  python -m core.audio_fix <project> apply <chunk>
   python -m core.audio_fix <project> show <chunk> <sent>
-  python -m core.audio_fix <project> fix-bulk <chunk> '<sent_ver_map.json>'
 """
 from __future__ import annotations
 import json, shutil, subprocess, sys, tempfile
@@ -1113,6 +1114,120 @@ def apply_versions_bulk(project: str, chunk_idx: int,
     return {"status": "ok", "chunk": chunk_idx, "replacements": len(v_data)}
 
 
+# ── Save-only fix (GUI workflow) ────────────────────────────────────────────
+
+def save_fix(project: str, chunk_idx: int, sent_idx: int,
+             new_text: str | None = None) -> dict:
+    """
+    Generate a new version of one sentence and save it WITHOUT patching the chunk.
+
+    GUI calls this for each regen. Later, apply_all_pending() bulk-applies
+    all saved versions simultaneously (no cascade drift).
+    """
+    proj = config.project_dir(project)
+    chunk_dir = proj / "_tts_chunks"
+    json_path = chunk_dir / f"chunk_{chunk_idx:03d}.json"
+
+    alignment = json.loads(json_path.read_text(encoding="utf-8"))
+    sentences = alignment_to_sentences(alignment)
+
+    if sent_idx >= len(sentences):
+        raise IndexError(
+            f"Sentence {sent_idx} not found. Chunk {chunk_idx} has "
+            f"{len(sentences)} sentences (0-{len(sentences)-1})."
+        )
+
+    target = sentences[sent_idx]
+    text_to_generate = new_text if new_text else target["text"]
+
+    starts_arr = alignment["character_start_times_seconds"]
+    ends_arr   = alignment["character_end_times_seconds"]
+    first_idx, last_idx = _find_sentence_char_range(
+        starts_arr, ends_arr, target["start_sec"], target["end_sec"]
+    )
+    old_duration = ends_arr[last_idx] - starts_arr[first_idx]
+
+    manifest = _get_or_create_manifest(project, chunk_idx, sent_idx)
+    if not manifest["versions"]:
+        with tempfile.TemporaryDirectory() as _tmp:
+            orig_mp3 = Path(_tmp) / "orig.mp3"
+            _extract_sentence_audio(project, chunk_idx, sent_idx, orig_mp3)
+            orig_align, _ = _extract_sentence_alignment(alignment, sent_idx)
+            _save_version(project, chunk_idx, sent_idx, "v0", orig_mp3, orig_align)
+        manifest["versions"].append("v0")
+        _save_manifest(project, chunk_idx, sent_idx, manifest)
+
+    print(f"  [save] chunk {chunk_idx}, sentence {sent_idx}")
+    try:
+        print(f"     Text: {text_to_generate[:60]}...")
+    except UnicodeEncodeError:
+        print(f"     Text: ({len(text_to_generate)} chars, non-ASCII)")
+
+    from core import elevenlabs
+    print(f"  [tts] regenerating ({len(text_to_generate)} chars)...")
+    response = elevenlabs.synthesize_with_timestamps(text_to_generate)
+    if response is None:
+        raise RuntimeError("ElevenLabs TTS call failed.")
+
+    audio_b64 = response.get("audio_base64")
+    new_alignment = response.get("alignment")
+    if not audio_b64 or not new_alignment:
+        raise RuntimeError("ElevenLabs response missing audio or alignment.")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        new_b_path = Path(tmp) / "new_b.mp3"
+        elevenlabs.save_audio(audio_b64, new_b_path)
+        new_b_dur = float(subprocess.run([
+            "ffprobe", "-v", "quiet", "-show_entries", "format=duration",
+            "-of", "csv=p=0", str(new_b_path)
+        ], capture_output=True, text=True).stdout.strip() or "0")
+
+        new_version = _next_version_name(manifest)
+        _save_version(project, chunk_idx, sent_idx, new_version, new_b_path, new_alignment)
+        manifest["versions"].append(new_version)
+        manifest["active"] = new_version
+        _save_manifest(project, chunk_idx, sent_idx, manifest)
+
+    delta = new_b_dur - old_duration
+    print(f"  [ok] sent[{sent_idx}] -> {new_version} saved (delta: {delta:+.3f}s, not applied)")
+
+    return {
+        "chunk": chunk_idx,
+        "sentence": sent_idx,
+        "old_duration": round(old_duration, 3),
+        "new_duration": round(new_b_dur, 3),
+        "delta": round(delta, 3),
+        "versions": manifest["versions"],
+        "active_version": manifest["active"],
+    }
+
+
+def apply_all_pending(project: str, chunk_idx: int) -> dict:
+    """Auto-discover all saved versions in a chunk and bulk-apply them."""
+    proj = config.project_dir(project)
+    chunk_dir = proj / "_tts_chunks"
+    json_path = chunk_dir / f"chunk_{chunk_idx:03d}.json"
+    alignment = json.loads(json_path.read_text(encoding="utf-8"))
+    sentences = alignment_to_sentences(alignment)
+
+    version_map = {}
+    for i in range(len(sentences)):
+        info = list_versions(project, chunk_idx, i)
+        active = info.get("active")
+        if active and active != "v0" and active in info.get("versions", []):
+            version_map[i] = active
+
+    if not version_map:
+        raise ValueError(f"No pending versions found for chunk {chunk_idx}")
+
+    print(f"  [apply] chunk {chunk_idx}: {len(version_map)} pending version(s)")
+    for si, vn in sorted(version_map.items()):
+        print(f"    sent[{si}] => {vn}")
+
+    _restore_chunk(project, chunk_idx)
+    return apply_versions_bulk(project, chunk_idx, version_map)
+
+
 # ── CLI ──────────────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
@@ -1122,6 +1237,8 @@ if __name__ == "__main__":
         print("  fix        <chunk> <sent> [--new-text \"...\"]")
         print("  fix-words  <chunk> <sent> <first_word> <last_word> [--new-text \"...\"]")
         print("  fix-bulk   <chunk> <sent_ver_map.json>")
+        print("  save       <chunk> <sent> [--new-text \"...\"]   (version only, no patch)")
+        print("  apply      <chunk>                               (bulk-apply all saved)")
         print("  show       <chunk> <sent>")
         print("  backup     <chunk>")
         print("  restore    <chunk>")
@@ -1217,6 +1334,27 @@ if __name__ == "__main__":
             print(f"Restored chunk {sys.argv[3]} from backup")
         except FileNotFoundError as e:
             print(f"Error: {e}")
+
+    elif op == "save":
+        if len(sys.argv) < 5:
+            print("Usage: python -m core.audio_fix <project> save <chunk> <sent> [--new-text \"...\"]")
+            sys.exit(1)
+        chunk_arg = int(sys.argv[3])
+        sent_arg = int(sys.argv[4])
+        new_text = None
+        if "--new-text" in sys.argv:
+            idx = sys.argv.index("--new-text")
+            if idx + 1 < len(sys.argv):
+                new_text = sys.argv[idx + 1]
+        result = save_fix(project, chunk_arg, sent_arg, new_text=new_text)
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+
+    elif op == "apply":
+        if len(sys.argv) < 4:
+            print("Usage: python -m core.audio_fix <project> apply <chunk>")
+            sys.exit(1)
+        result = apply_all_pending(project, int(sys.argv[3]))
+        print(json.dumps(result, indent=2, ensure_ascii=False))
 
     elif op == "cleanup":
         _cleanup_backups(project)

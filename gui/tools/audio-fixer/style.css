@@ -123,12 +123,6 @@ body {
   background: linear-gradient(90deg, var(--fixed-bg), transparent 40px);
 }
 
-/* State: pending (version saved, not yet bulk-applied) */
-.sentence-block.pending {
-  border-left-color: #e5c07b;
-  background: linear-gradient(90deg, #2a2415, transparent 40px);
-}
-
 /* State: both edited AND regenerated */
 .sentence-block.edited.fixed {
   border-left-color: var(--edited);
@@ -166,7 +160,6 @@ body {
 }
 .status-dot.edited { background: var(--edited); }
 .status-dot.fixed { background: var(--fixed); }
-.status-dot.pending { background: #e5c07b; } /* yellow — saved but not yet bulk-applied */
 
 /* ── Words ── */
 
@@ -387,9 +380,9 @@ body {
 #action-buttons button:hover:not(:disabled) { background: var(--bg-hover); border-color: #555; }
 #action-buttons button:disabled { opacity: 0.35; cursor: default; }
 
-#btn-bulk-apply { border-color: #e5c07b; color: #e5c07b; }
-#btn-bulk-apply:hover:not(:disabled) { background: rgba(229, 192, 123, 0.1); border-color: #f0c674; }
-#btn-bulk-apply.busy { pointer-events: none; opacity: 0.5; }
+#btn-apply { border-color: #e5c07b; color: #e5c07b; }
+#btn-apply:hover:not(:disabled) { background: rgba(229, 192, 123, 0.1); border-color: #f0c674; }
+#btn-apply.busy { pointer-events: none; opacity: 0.5; }
 
 /* ── Toast Notifications ── */
 
