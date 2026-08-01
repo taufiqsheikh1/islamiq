@@ -8,7 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
-TextStyle = Literal["arabic", "translation"]
+TextStyle = Literal["arabic", "translation", "reference"]
 AnimationType = Literal["fadeIn", "slideUp", "slideDown", "scaleIn", "typewriter", "countUp", "strikeThrough", "slideInLeft", "slideInRight"]
 TransitionType = Literal["cut", "fade"]
 LayoutName = Literal["verse_card", "dynamic"]

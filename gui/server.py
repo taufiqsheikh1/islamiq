@@ -60,6 +60,9 @@ def build_sentence_data(project):
                 "local_index": local_idx,
                 "versions": versions.get("versions", []),
                 "active_version": versions.get("active"),
+                "applied_version": versions.get("applied"),
+                "version_durations": audio_fix.version_durations(project, chunk_num, local_idx),
+                "version_words": audio_fix.version_words(project, chunk_num, local_idx),
             })
 
     offsets = audio_fix._chunk_global_offsets(project)
@@ -88,6 +91,9 @@ class Handler(SimpleHTTPRequestHandler):
             m = re.match(r"/api/project/([^/]+)/version-audio/(\d+)/(\d+)/(v\d+)", self.path)
             if m:
                 return self._serve_version_audio(m.group(1), int(m.group(2)), int(m.group(3)), m.group(4))
+            m = re.match(r"/api/project/([^/]+)/preview-audio", self.path)
+            if m:
+                return self._serve_preview_audio(m.group(1))
             if self.path.startswith("/api/"):
                 return self._json({"error": "not found"}, 404)
             if self.path == "/" or self.path == "":
@@ -107,6 +113,9 @@ class Handler(SimpleHTTPRequestHandler):
             m = re.match(r"/api/project/([^/]+)/fix", self.path)
             if m:
                 return self._handle_fix(m.group(1), body)
+            m = re.match(r"/api/project/([^/]+)/select-version", self.path)
+            if m:
+                return self._handle_select_version(m.group(1), body)
             m = re.match(r"/api/project/([^/]+)/apply-version", self.path)
             if m:
                 return self._handle_apply_version(m.group(1), body)
@@ -116,6 +125,9 @@ class Handler(SimpleHTTPRequestHandler):
             m = re.match(r"/api/project/([^/]+)/rejoin", self.path)
             if m:
                 return self._do_rejoin(m.group(1))
+            m = re.match(r"/api/project/([^/]+)/preview", self.path)
+            if m:
+                return self._handle_preview(m.group(1))
             m = re.match(r"/api/project/([^/]+)/remap", self.path)
             if m:
                 return self._do_remap(m.group(1))
@@ -198,6 +210,13 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception as e:
             return self._json({"error": str(e)}, 500)
 
+    def _handle_select_version(self, project, body):
+        try:
+            result = audio_fix.select_version(project, body["chunk"], body["sentence"], body["version"])
+            return self._json(result)
+        except Exception as e:
+            return self._json({"error": str(e)}, 500)
+
     def _handle_apply_version(self, project, body):
         try:
             result = audio_fix.apply_version(project, body["chunk"], body["sentence"], body["version"])
@@ -221,6 +240,19 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception as e:
             return self._json({"status": "error", "message": str(e)}, 500)
 
+    def _handle_preview(self, project):
+        try:
+            result = audio_fix.build_preview(project)
+            if result.get("preview"):
+                result["url"] = f"/api/project/{project}/preview-audio"
+            return self._json(result)
+        except Exception as e:
+            return self._json({"error": str(e)}, 500)
+
+    def _serve_preview_audio(self, project):
+        proj_path = config.project_dir(project)
+        self._serve_file_range(proj_path / "preview_audio.mp3")
+
     def _do_remap(self, project):
         try:
             from core import sentence_map
@@ -236,6 +268,13 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-cache")
         self.end_headers()
         self.wfile.write(json.dumps(data, ensure_ascii=False).encode("utf-8"))
+
+    def end_headers(self):
+        # Never let the browser cache static files (app.js etc.) — stale JS
+        # has caused phantom "bug still persists" reports.
+        if self.command == "GET" and not self.path.startswith("/api/"):
+            self.send_header("Cache-Control", "no-store")
+        super().end_headers()
 
 
 if __name__ == "__main__":

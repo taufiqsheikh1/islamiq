@@ -229,7 +229,8 @@ def run(project: str, keep_chunks: bool = False, gap_ms_override: int | None = N
 # Rejoin — re-merge existing chunks without re-calling ElevenLabs
 # ---------------------------------------------------------------------------
 
-def rejoin(project: str, gap_ms_override: int | None = None):
+def rejoin(project: str, gap_ms_override: int | None = None,
+           out_audio: Path | str | None = None, rebuild_srt: bool = True):
     """
     Re-concatenate already-generated chunks from _tts_chunks/ and rebuild
     audio.mp3 + script.srt — without calling ElevenLabs at all.
@@ -243,12 +244,16 @@ def rejoin(project: str, gap_ms_override: int | None = None):
 
     Prepend audio (prepend_audio.mp3 + prepend_audio.srt) is also re-merged
     if present, exactly as in the normal tts run.
+
+    out_audio:   optional alternative output path (e.g. a preview file). If
+                 omitted, audio.mp3 is written as usual.
+    rebuild_srt: set False to skip writing script.srt (used for previews).
     """
     cfg = config.load()
     tts_cfg = cfg["tts"]
     proj = config.project_dir(project)
 
-    audio_path = proj / "audio.mp3"
+    audio_path = proj / "audio.mp3" if out_audio is None else Path(out_audio)
     srt_path   = proj / "script.srt"
     chunk_dir  = proj / "_tts_chunks"
 
@@ -327,7 +332,7 @@ def rejoin(project: str, gap_ms_override: int | None = None):
     # ------------------------------------------------------------------
     # 3. Concatenate audio
     # ------------------------------------------------------------------
-    print(f"  [join] Concatenating {len(chunk_audio_paths)} file(s) -> audio.mp3 "
+    print(f"  [join] Concatenating {len(chunk_audio_paths)} file(s) -> {audio_path.name} "
           f"(gap: {gap_label})...")
 
     raw_durations = audio_join.concat_audio(
@@ -335,22 +340,29 @@ def rejoin(project: str, gap_ms_override: int | None = None):
         gap_ms=gap_ms,
         _tmp_dir=chunk_dir,
     )
-    print("  [OK] audio.mp3 written")
+    print(f"  [OK] {audio_path.name} written")
 
     # ------------------------------------------------------------------
-    # 4. Rebuild SRT
+    # 4. Rebuild SRT (skipped for preview builds)
     # ------------------------------------------------------------------
-    merged = audio_join.merge_segments(
-        chunk_segment_lists,
-        raw_durations,
-        gap_sec=gap_sec,
-    )
-    srt_text = _segments_to_srt(merged)
-    srt_path.write_text(srt_text, encoding="utf-8")
+    total_duration = 0.0
+    if rebuild_srt:
+        merged = audio_join.merge_segments(
+            chunk_segment_lists,
+            raw_durations,
+            gap_sec=gap_sec,
+        )
+        srt_text = _segments_to_srt(merged)
+        srt_path.write_text(srt_text, encoding="utf-8")
 
-    total_duration = merged[-1]["end"] if merged else 0.0
-    print(f"  [OK] script.srt -> {len(merged)} segments, {total_duration:.1f}s total")
+        total_duration = merged[-1]["end"] if merged else 0.0
+        print(f"  [OK] script.srt -> {len(merged)} segments, {total_duration:.1f}s total")
+    else:
+        n = len(raw_durations)
+        total_duration = sum(raw_durations) + gap_sec * max(0, n - 1)
+        print(f"  [skip] script.srt not rebuilt (preview build, {total_duration:.1f}s)")
 
+    return total_duration
 
 
 def _words_to_segments(

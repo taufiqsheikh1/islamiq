@@ -13,7 +13,7 @@ Usage:
   python -m core.audio_fix <project> show <chunk> <sent>
 """
 from __future__ import annotations
-import json, shutil, subprocess, sys, tempfile
+import json, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 from core import config
@@ -198,7 +198,7 @@ def _get_or_create_manifest(project: str, chunk_idx: int, sent_idx: int) -> dict
     manifest_path = vdir / "manifest.json"
     if manifest_path.exists():
         return json.loads(manifest_path.read_text(encoding="utf-8"))
-    manifest = {"versions": [], "active": None}
+    manifest = {"versions": [], "active": None, "applied": None}
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
     return manifest
 
@@ -270,8 +270,65 @@ def list_versions(project: str, chunk_idx: int, sent_idx: int) -> dict:
     vdir = _version_path(project, chunk_idx, sent_idx)
     manifest_path = vdir / "manifest.json"
     if manifest_path.exists():
-        return json.loads(manifest_path.read_text(encoding="utf-8"))
-    return {"versions": [], "active": None}
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if "applied" not in manifest:
+            manifest["applied"] = None
+        return manifest
+    return {"versions": [], "active": None, "applied": None}
+
+
+def version_durations(project: str, chunk_idx: int, sent_idx: int) -> dict[str, float]:
+    """Duration in seconds of each saved version, from its alignment JSON."""
+    vdir = _version_path(project, chunk_idx, sent_idx)
+    durations = {}
+    if not vdir.exists():
+        return durations
+    for vj in sorted(vdir.glob("v*.json")):
+        try:
+            data = json.loads(vj.read_text(encoding="utf-8"))
+            ends = data.get("character_end_times_seconds") or []
+            starts = data.get("character_start_times_seconds") or []
+            if ends:
+                durations[vj.stem] = round(float(ends[-1]) - float(starts[0]), 3)
+        except Exception:
+            continue
+    return durations
+
+
+def version_words(project: str, chunk_idx: int, sent_idx: int) -> dict[str, list[dict]]:
+    """Word-level timings for each saved version, in the version clip's own timebase."""
+    vdir = _version_path(project, chunk_idx, sent_idx)
+    if not vdir.exists():
+        return {}
+    result = {}
+    for vj in sorted(vdir.glob("v*.json")):
+        try:
+            data = json.loads(vj.read_text(encoding="utf-8"))
+            result[vj.stem] = [
+                {"text": w["text"], "start_sec": round(w["start"], 3), "end_sec": round(w["end"], 3)}
+                for w in characters_to_words(data)
+            ]
+        except Exception:
+            continue
+    return result
+
+
+def select_version(project: str, chunk_idx: int, sent_idx: int, version_name: str) -> dict:
+    """Select (make active) a version for a sentence WITHOUT patching the chunk.
+
+    Unlike apply_version(), this only updates the manifest's `active` field so the
+    GUI can preview/swap versions during playback. The chunk and audio.mp3 are left
+    untouched until apply_all_pending() is run.
+    """
+    vdir = _version_path(project, chunk_idx, sent_idx)
+    if not (vdir / f"{version_name}.mp3").exists():
+        raise FileNotFoundError(f"Version {version_name} MP3 not found")
+    manifest = _get_or_create_manifest(project, chunk_idx, sent_idx)
+    if version_name not in manifest["versions"]:
+        raise ValueError(f"Version {version_name} is not saved for sent {sent_idx}")
+    manifest["active"] = version_name
+    _save_manifest(project, chunk_idx, sent_idx, manifest)
+    return {"status": "ok", "chunk": chunk_idx, "sentence": sent_idx, "version": version_name}
 
 
 def apply_version(project: str, chunk_idx: int, sent_idx: int, version_name: str) -> dict:
@@ -349,6 +406,7 @@ def apply_version(project: str, chunk_idx: int, sent_idx: int, version_name: str
 
     manifest = _get_or_create_manifest(project, chunk_idx, sent_idx)
     manifest["active"] = version_name
+    manifest["applied"] = version_name
     _save_manifest(project, chunk_idx, sent_idx, manifest)
 
     return {"status": "ok", "chunk": chunk_idx, "sentence": sent_idx, "version": version_name}
@@ -931,7 +989,8 @@ def _splice_alignment(alignment: dict, new_alignment: dict,
 
 
 def apply_versions_bulk(project: str, chunk_idx: int,
-                        version_map: dict[int, str]) -> dict:
+                        version_map: dict[int, str],
+                        commit_manifest: bool = True) -> dict:
     """
     Apply multiple version replacements to a chunk simultaneously.
 
@@ -940,6 +999,9 @@ def apply_versions_bulk(project: str, chunk_idx: int,
 
     Cuts the ORIGINAL chunk audio at ALL sentence boundaries first,
     places ALL version MP3s, then stitches once — no cascade drift.
+
+    commit_manifest=False performs the same audio/alignment splice but
+    leaves the manifests untouched (used for non-destructive previews).
     """
     _backup_chunk(project, chunk_idx)
     proj = config.project_dir(project)
@@ -1104,11 +1166,13 @@ def apply_versions_bulk(project: str, chunk_idx: int,
     alignment["character_end_times_seconds"] = final_ends
     json_path.write_text(json.dumps(alignment, ensure_ascii=False), encoding="utf-8")
 
-    # ── 4. Update manifests ──
-    for v in v_data:
-        manifest = _get_or_create_manifest(project, chunk_idx, v["sent_idx"])
-        manifest["active"] = v["ver_name"]
-        _save_manifest(project, chunk_idx, v["sent_idx"], manifest)
+    # ── 4. Update manifests (skipped for preview builds) ──
+    if commit_manifest:
+        for v in v_data:
+            manifest = _get_or_create_manifest(project, chunk_idx, v["sent_idx"])
+            manifest["active"] = v["ver_name"]
+            manifest["applied"] = v["ver_name"]
+            _save_manifest(project, chunk_idx, v["sent_idx"], manifest)
 
     print(f"  [ok] Chunk {chunk_idx} rebuilt with {len(v_data)} replacement(s)")
     return {"status": "ok", "chunk": chunk_idx, "replacements": len(v_data)}
@@ -1127,6 +1191,8 @@ def save_fix(project: str, chunk_idx: int, sent_idx: int,
     proj = config.project_dir(project)
     chunk_dir = proj / "_tts_chunks"
     json_path = chunk_dir / f"chunk_{chunk_idx:03d}.json"
+
+    _backup_chunk(project, chunk_idx)
 
     alignment = json.loads(json_path.read_text(encoding="utf-8"))
     sentences = alignment_to_sentences(alignment)
@@ -1224,8 +1290,59 @@ def apply_all_pending(project: str, chunk_idx: int) -> dict:
     for si, vn in sorted(version_map.items()):
         print(f"    sent[{si}] => {vn}")
 
+    _backup_chunk(project, chunk_idx)
     _restore_chunk(project, chunk_idx)
     return apply_versions_bulk(project, chunk_idx, version_map)
+
+
+# ── Preview (non-destructive) ────────────────────────────────────────────────
+
+def build_preview(project: str) -> dict:
+    """Build a temporary preview audio with selected (non-applied) versions spliced in.
+
+    Splices the active versions into the chunks, rejoins to preview_audio.mp3,
+    then restores the chunks from backup. Manifests are untouched — nothing is
+    committed. Returns {"preview": None} when there is nothing to preview.
+    """
+    proj = config.project_dir(project)
+    chunk_dir = proj / "_tts_chunks"
+    chunk_files = sorted(chunk_dir.glob("chunk_*.json"))
+
+    version_map: dict[int, dict[int, str]] = {}
+    for cf in chunk_files:
+        chunk_idx = int(re.search(r"chunk_(\d+)", cf.stem).group(1))
+        alignment = json.loads(cf.read_text(encoding="utf-8"))
+        sentences = alignment_to_sentences(alignment)
+        for i in range(len(sentences)):
+            info = list_versions(project, chunk_idx, i)
+            active = info.get("active")
+            applied = info.get("applied") or "v0"
+            if active and active in info.get("versions", []) and active != applied:
+                version_map.setdefault(chunk_idx, {})[i] = active
+
+    if not version_map:
+        return {"preview": None}
+
+    affected = sorted(version_map.keys())
+    preview_path = proj / "preview_audio.mp3"
+
+    try:
+        for chunk_idx in affected:
+            _backup_chunk(project, chunk_idx)
+            _restore_chunk(project, chunk_idx)
+            apply_versions_bulk(project, chunk_idx, version_map[chunk_idx], commit_manifest=False)
+
+        from pipeline import tts
+        duration = tts.rejoin(project, out_audio=preview_path, rebuild_srt=False)
+        print(f"  [preview] wrote {preview_path.name} ({duration:.1f}s)")
+    finally:
+        for chunk_idx in affected:
+            _restore_chunk(project, chunk_idx)
+
+    return {
+        "preview": preview_path.name,
+        "duration": round(duration, 3),
+    }
 
 
 # ── CLI ──────────────────────────────────────────────────────────────────────
