@@ -32,6 +32,7 @@
     "preset": "fast",
     "transition_seconds": 0.8,
     "transition_zoom": 0.08,
-    "ken_burns_zoom": 0.02
+    "ken_burns_zoom": 0.02,
+    "bgm_volume": 0.25
   }
 }

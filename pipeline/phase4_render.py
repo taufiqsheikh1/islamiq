@@ -50,6 +50,7 @@ def _post_process(output_path: Path, project_dir: Path, plan: dict) -> None:
     if not has_bgm and not has_intro and not has_outro:
         return
 
+    bgm_volume = config.load().get("render", {}).get("bgm_volume", 0.2)
     fps = plan.get("meta", {}).get("fps", 30)
     res = plan.get("meta", {}).get("resolution", {})
     width = res.get("width", 1920)
@@ -94,7 +95,7 @@ def _post_process(output_path: Path, project_dir: Path, plan: dict) -> None:
                 concat_parts.append(f"[{i}:v][{i}:a]")
         cmd.extend([
             "-filter_complex",
-            f"[{main_a_idx}:a][{bgm_in}:a]amix=inputs=2:duration=first:weights=1 0.2[a_mixed];"
+            f"[{main_a_idx}:a][{bgm_in}:a]amix=inputs=2:duration=first:weights=1 {bgm_volume}[a_mixed];"
             + "".join(concat_parts)
             + f"concat=n={n}:v=1:a=1[outv][outa]",
         ])
@@ -103,7 +104,7 @@ def _post_process(output_path: Path, project_dir: Path, plan: dict) -> None:
         # BGM only: mix audio, copy video
         cmd.extend([
             "-filter_complex",
-            "[0:a][1:a]amix=inputs=2:duration=first:weights=1 0.2[a_out]",
+            "[0:a][1:a]amix=inputs=2:duration=first:weights=1 %s[a_out]" % bgm_volume,
         ])
 
     elif has_intro or has_outro:
