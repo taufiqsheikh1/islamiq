@@ -332,77 +332,26 @@ def select_version(project: str, chunk_idx: int, sent_idx: int, version_name: st
 
 
 def apply_version(project: str, chunk_idx: int, sent_idx: int, version_name: str) -> dict:
-    """Replace the current sentence in the chunk with a stored version."""
-    proj = config.project_dir(project)
-    chunk_dir = proj / "_tts_chunks"
-    mp3_path = chunk_dir / f"chunk_{chunk_idx:03d}.mp3"
-    json_path = chunk_dir / f"chunk_{chunk_idx:03d}.json"
+    """Replace a sentence in the chunk with a stored version (PCM cut-and-replace)."""
+    from core import splice
 
-    vdir = _version_path(project, chunk_idx, sent_idx)
-    version_mp3 = vdir / f"{version_name}.mp3"
-    version_json = vdir / f"{version_name}.json"
+    if not (chunk_dir := config.project_dir(project) / "_tts_chunks").exists():
+        raise FileNotFoundError(f"_tts_chunks/ not found")
+    json_path = chunk_dir / f"chunk_{chunk_idx:03d}.json"
+    if not json_path.exists():
+        raise FileNotFoundError(f"chunk_{chunk_idx:03d}.json not found")
+
+    videodir = _version_path(project, chunk_idx, sent_idx)
+    version_mp3 = videodir / f"{version_name}.mp3"
+    version_json = videodir / f"{version_name}.json"
     if not version_mp3.exists():
         raise FileNotFoundError(f"Version {version_name} MP3 not found")
     if not version_json.exists():
         raise FileNotFoundError(f"Version {version_name} alignment not found")
 
-    alignment = json.loads(json_path.read_text(encoding="utf-8"))
-    sentences = alignment_to_sentences(alignment)
-    if sent_idx >= len(sentences):
-        raise IndexError(f"Sentence {sent_idx} not found")
-    target = sentences[sent_idx]
-
-    # Use character-level timestamps for audio cutting
-    starts_arr = alignment["character_start_times_seconds"]
-    ends_arr   = alignment["character_end_times_seconds"]
-    first_idx, last_idx = _find_sentence_char_range(
-        starts_arr, ends_arr, target["start_sec"], target["end_sec"]
+    result = splice.apply_versions_by_pcm(
+        project, chunk_idx, {sent_idx: version_name}
     )
-    cut_start = starts_arr[first_idx]
-    cut_end   = ends_arr[last_idx]
-
-    new_alignment = json.loads(version_json.read_text(encoding="utf-8"))
-
-    with tempfile.TemporaryDirectory() as tmp:
-        part_a = Path(tmp) / "part_a.mp3"
-        part_c = Path(tmp) / "part_c.mp3"
-        has_a = cut_start > 0.05
-        if has_a:
-            subprocess.run([
-                "ffmpeg", "-y", "-i", str(mp3_path),
-                "-ss", "0", "-to", f"{cut_start:.6f}",
-                "-c:a", "libmp3lame", "-q:a", "2", str(part_a)
-            ], check=True, capture_output=True)
-
-        chunk_dur = float(subprocess.run([
-            "ffprobe", "-v", "quiet", "-show_entries", "format=duration",
-            "-of", "csv=p=0", str(mp3_path)
-        ], capture_output=True, text=True).stdout.strip() or "0")
-        has_c = chunk_dur - cut_end > 0.05
-        if has_c:
-            subprocess.run([
-                "ffmpeg", "-y", "-i", str(mp3_path),
-                "-ss", f"{cut_end:.6f}",
-                "-c:a", "libmp3lame", "-q:a", "2", str(part_c)
-            ], check=True, capture_output=True)
-
-        _splice_alignment(alignment, new_alignment, target, cut_start)
-        json_path.write_text(json.dumps(alignment, ensure_ascii=False), encoding="utf-8")
-
-        concat_list = Path(tmp) / "concat.txt"
-        lines = []
-        if has_a:
-            lines.append(f"file '{part_a}'")
-        lines.append(f"file '{str(version_mp3)}'")
-        if has_c:
-            lines.append(f"file '{part_c}'")
-        concat_list.write_text("\n".join(lines))
-        output_mp3 = Path(tmp) / "output.mp3"
-        subprocess.run([
-            "ffmpeg", "-y", "-f", "concat", "-safe", "0",
-            "-i", str(concat_list), "-c:a", "libmp3lame", "-q:a", "2", str(output_mp3)
-        ], check=True, capture_output=True)
-        shutil.move(str(output_mp3), str(mp3_path))
 
     manifest = _get_or_create_manifest(project, chunk_idx, sent_idx)
     manifest["active"] = version_name
@@ -479,6 +428,7 @@ def find(project: str, word: str, chunk_idx: int | None = None,
 
 def _chunk_global_offsets(project: str) -> dict[int, float]:
     """Compute the global start offset of each chunk in seconds."""
+    from core import audio_join
     proj = config.project_dir(project)
     chunk_dir = proj / "_tts_chunks"
     chunk_mp3s = sorted(chunk_dir.glob("chunk_*.mp3"))
@@ -490,13 +440,8 @@ def _chunk_global_offsets(project: str) -> dict[int, float]:
         c_idx = int(mp3.stem.split("_")[1])
         offsets[c_idx] = cumulative
 
-        # Probe duration via ffprobe
-        result = subprocess.run(
-            ["ffprobe", "-v", "quiet", "-show_entries", "format=duration",
-             "-of", "csv=p=0", str(mp3)],
-            capture_output=True, text=True
-        )
-        dur = float(result.stdout.strip()) if result.stdout.strip() else 0.0
+        # Exact decoded sample count — matches how the gaps are spliced in PCM
+        dur = audio_join.pcm_duration(mp3)
         cumulative += dur + gap_sec
 
     return offsets
@@ -1193,6 +1138,8 @@ def save_fix(project: str, chunk_idx: int, sent_idx: int,
     json_path = chunk_dir / f"chunk_{chunk_idx:03d}.json"
 
     _backup_chunk(project, chunk_idx)
+    from core import splice
+    splice.prepare_chunk(project, chunk_idx)
 
     alignment = json.loads(json_path.read_text(encoding="utf-8"))
     sentences = alignment_to_sentences(alignment)
@@ -1206,6 +1153,10 @@ def save_fix(project: str, chunk_idx: int, sent_idx: int,
     target = sentences[sent_idx]
     text_to_generate = new_text if new_text else target["text"]
 
+    # Character-level timing is read from the CURRENT chunk — but since we only
+    # re-derive a *relative* version clip here (never splice into the chunk),
+    # this timing is only used to select the sentence text. It is not used for
+    # any offset accumulation.
     starts_arr = alignment["character_start_times_seconds"]
     ends_arr   = alignment["character_end_times_seconds"]
     first_idx, last_idx = _find_sentence_char_range(
@@ -1269,10 +1220,21 @@ def save_fix(project: str, chunk_idx: int, sent_idx: int,
 
 
 def apply_all_pending(project: str, chunk_idx: int) -> dict:
-    """Auto-discover all saved versions in a chunk and bulk-apply them."""
+    """Commit every pending (active-but-not-applied) version for a chunk.
+
+    Uses the deterministic slot-based rebuild in core.splice: marks pending
+    versions as `applied`, snapshots a pristine baseline if none exists, then
+    rebuilds the chunk audio + alignment from scratch using measured durations.
+    This is idempotent and cannot accumulate drift.
+    """
+    from core import splice
+
     proj = config.project_dir(project)
     chunk_dir = proj / "_tts_chunks"
     json_path = chunk_dir / f"chunk_{chunk_idx:03d}.json"
+    if not json_path.exists():
+        raise FileNotFoundError(f"{json_path} not found")
+
     alignment = json.loads(json_path.read_text(encoding="utf-8"))
     sentences = alignment_to_sentences(alignment)
 
@@ -1280,8 +1242,10 @@ def apply_all_pending(project: str, chunk_idx: int) -> dict:
     for i in range(len(sentences)):
         info = list_versions(project, chunk_idx, i)
         active = info.get("active")
+        applied = info.get("applied") or "v0"
         if active and active != "v0" and active in info.get("versions", []):
-            version_map[i] = active
+            if active != applied:
+                version_map[i] = active
 
     if not version_map:
         raise ValueError(f"No pending versions found for chunk {chunk_idx}")
@@ -1290,9 +1254,15 @@ def apply_all_pending(project: str, chunk_idx: int) -> dict:
     for si, vn in sorted(version_map.items()):
         print(f"    sent[{si}] => {vn}")
 
-    _backup_chunk(project, chunk_idx)
-    _restore_chunk(project, chunk_idx)
-    return apply_versions_bulk(project, chunk_idx, version_map)
+    # Commit manifest state first (mark as applied), then rebuild cleanly via
+    # the PCM cut-and-replace path.
+    for i, vn in version_map.items():
+        manifest = _get_or_create_manifest(project, chunk_idx, i)
+        manifest["active"] = vn
+        manifest["applied"] = vn
+        _save_manifest(project, chunk_idx, i, manifest)
+
+    return splice.apply_versions_by_pcm(project, chunk_idx, version_map)
 
 
 # ── Preview (non-destructive) ────────────────────────────────────────────────
