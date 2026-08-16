@@ -94,8 +94,17 @@ Pick one **leaf image node** (deepest unexpanded node in the tree). Work on it c
 | `python -m core.plan_tools <project> sync` | Sync overlay timings |
 | `python run.py preview --project <project> --no-studio` | Generate placeholders + prepare preview |
 | `python -m core.plan_tools <project> stage` | Copy to render-engine/public/ (auto-cleans stale images) |
-| `python run.py images --project <project> --workers 1` | Generate AI images |
-| `python run.py render --project <project>` | Render final video (auto-stitches brand intro/outro) |
+| `python run.py images --project <project> --workers 1` | Generate AI images (run WITHOUT asking permission) |
+| `scripts/launch_studio.ps1` | Open Remotion Studio preview in an EXTERNAL terminal |
+| `scripts/launch_render.ps1 -Project <project>` | Render SOP — clean temp dirs + launch render in an EXTERNAL terminal |
+
+## The 3-Step Video Flow
+
+**Never auto-render.** There is a manual user gate between every step. See AGENTS.md for the full SOP.
+
+1. **Step 1 — TTS**: User places `script.txt` and asks for audio → `python run.py tts --project <name>`. **STOP** — user reviews audio in the Audio Fixer GUI.
+2. **Step 2 — Make the video**: User asks. Follow the planning process above. Generate real images with `python run.py images --project <name> --workers 1` and `stage` **without asking permission**, then open the Remotion Studio preview via `scripts/launch_studio.ps1` (external terminal). **STOP** — user approves the timeline.
+3. **Step 3 — Render**: User says render. Execute the Render SOP: run `scripts/launch_render.ps1 -Project <name>` — this cleans stale `remotion-*` temp dirs, ensures `.render-tmp/` exists, and launches the render in an external terminal with `TMP`/`TEMP` redirected there (Storage Sense–safe). Never run `python run.py render` inline.
 
 ## Brand Video Notes
 

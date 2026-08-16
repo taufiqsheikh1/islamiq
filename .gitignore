@@ -8,3 +8,6 @@ render-engine/public/
 render-engine/node_modules/
 render-engine/out/
 brand/.cache/
+
+# render temp dir (Storage Sense-safe TMP redirect)
+.render-tmp/

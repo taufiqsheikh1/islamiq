@@ -4,26 +4,45 @@ AI-directed video production pipeline for Bengali Islamic educational content (Q
 
 **OpenCode is the AI Director.** All cognitive decisions — planning, reviewing, iterating — are handled by OpenCode. Python scripts handle execution only (TTS, compilation, rendering, image generation).
 
-## When someone asks to "make a video for project X"
+## The 3-Step Video Flow (follow this order; never skip gates)
 
-You are the director. Do the following autonomously — don't ask the user to run steps:
+**Never auto-render.** There is a manual user gate between every step.
 
-1. **Check what exists** in `projects/<name>/` — ls it. Figure out what's missing.
-2. **If no sentence_map.json**: run `python -m core.sentence_map "projects/<name>/script.srt" "projects/<name>/sentence_map.json"`. (Only if no SRT exists, say "need TTS first — run `/tts <name>`".)
-3. **Load skills**: `Skill` → `video-director` (core methodology). Load `video-patterns` in Phase 4 for reference. Load `video-review` before running review.
-4. **Read and internalize**: Read `script.txt` fully. Read `sentence_map.json` for structure and timestamps. Understand the narrative arc, tone, sacred text references. Read `brand/design_standard.yaml`.
-5. **Plan recursively** (top-down tree method):
+### Step 1 — TTS (user places `script.txt`, asks for audio)
+1. Run `python run.py tts --project <name>` — generates chunks + `audio.mp3` + `script.srt`.
+2. **STOP.** User manually reviews the audio in the Audio Fixer GUI (`python gui/server.py`).
+3. User finalizes the audio, then tells you → **Step 2**.
+
+### Step 2 — Make the video (user asks; no permission needed for images)
+1. **Check what exists** in `projects/<name>/` — ls it. Figure out what's missing. If no `sentence_map.json`, run `python -m core.sentence_map "projects/<name>/script.srt" "projects/<name>/sentence_map.json"`.
+2. **Load skills**: `Skill` → `video-director` (core methodology). Load `video-patterns` in Phase 4 for reference. Load `video-review` before running review.
+3. **Read and internalize**: Read `script.txt` fully. Read `sentence_map.json` for structure and timestamps. Understand the narrative arc, tone, sacred text references. Read `brand/design_standard.yaml`.
+4. **Plan recursively** (top-down tree method):
    - Phase 3: Starting from the full script range, recursively split into image nodes. Each node gets `sentence_range` + `image_prompt` (unique, no sharing). The tree depth determines image count — not flat branch counting.
    - Phase 4: Expand ONE leaf image node at a time (depth-first) — write its unique `image_prompt`, then design overlays with CSS. Load `video-patterns` for format reference.
    - **Prompt integrity**: Every `image_prompt` must inherently exclude humans, body parts, and visible text. Forbidden words: `person`, `people`, `figure`, `silhouette`, `hand`, `face`, `crowd`, `sajdah`, `calligraphy`, `Arabic script`. If your prompt contains any, rewrite the scene — do not append a disclaimer.
    - Never write Arabic from memory — use `webfetch` for Quranic verses.
-6. **Compile and review loop**:
+5. **Compile and review loop**:
    - `python -m core.tree_plan <name>`
    - `python -m core.review_plan <name>` (load `video-review` first for validation rules)
    - Fix issues in design.yaml. Recompile. Re-review. Repeat until clean.
-7. **Sync + preview**: `python -m core.plan_tools <name> sync && python run.py preview --project <name> --no-studio && python -m core.plan_tools <name> stage`
-8. Tell user: "Preview ready. Run `cd render-engine && npx remotion studio src/Root.tsx --props=public/props.json` to review the timeline."
-9. When user approves: `python run.py images --project <name> --workers 1` then `python -m core.plan_tools <name> stage` then `python run.py render --project <name>`.
+6. **Sync + preview placeholders**: `python -m core.plan_tools <name> sync && python run.py preview --project <name> --no-studio && python -m core.plan_tools <name> stage`
+7. **Generate real AI images — WITHOUT asking permission**: `python run.py images --project <name> --workers 1` then `python -m core.plan_tools <name> stage`.
+8. **Open Remotion Studio preview in an external terminal** — run `scripts/launch_studio.ps1` (spawns `npx remotion studio src/Root.tsx --props=public/props.json` in `render-engine/`). Do NOT tell the user to run it themselves.
+9. **STOP.** User reviews the timeline in Remotion Studio, approves, then tells you → **Step 3**.
+
+### Step 3 — Render (user says render; execute the Render SOP below)
+
+## Render SOP (MANDATORY — every render, no permission needed to execute)
+
+**Never run `python run.py render` inline.** Always:
+
+1. **Clean up stale Remotion temp dirs** from the OS temp folder: `Get-ChildItem "$env:TEMP" -Directory -Filter "remotion-*" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force`
+2. **Ensure the `.render-tmp` directory exists** (repo root). This is the Storage Sense–safe location — Windows cleans `%TEMP%` mid-render on low disk and deletes Remotion's working files.
+3. **Launch the render in an external terminal** with `TMP`/`TEMP` redirected to `.render-tmp` — run `scripts/launch_render.ps1 -Project <name>`. It spawns a new PowerShell window running `python run.py render --project <name>` so the render survives independently and shows live progress.
+4. Never run `render` inline in the session; never ask before the cleanup/launch — the gate is the user's "render" command.
+
+`.render-tmp/` is gitignored — it holds only transient render working files.
 
 ## Project structure
 
@@ -58,6 +77,8 @@ islamiq/
 | `run.py tts` | Generate audio + SRT from script.txt |
 | `run.py images` | Generate real AI images |
 | `run.py render` | Render final video via Remotion (auto-stitches brand intro/outro) |
+| `scripts/launch_studio.ps1` | Open Remotion Studio preview in an external terminal |
+| `scripts/launch_render.ps1` | Render SOP: clean temp dirs + launch render in an external terminal |
 
 ## TTS Safety Rules (READ BEFORE TOUCHING _tts_chunks/)
 

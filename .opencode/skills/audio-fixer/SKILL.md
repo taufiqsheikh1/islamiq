@@ -98,7 +98,7 @@ After fix + rejoin + sentence_map, check what exists and cascade:
 | `design.yaml` | delta < 0.5s → skip. 0.5-3s → check if sentence indices shifted across branch boundaries, adjust manually. >3s → run `/compile <name>` + `/review <name>` + `/verify-sync <name>` |
 | `production_plan.json` | Run `/compile <name>` (if recompiling, also `/review` + `/verify-sync`) |
 | `assets/` | Images still valid — their timing follows branch sentence_ranges from design.yaml |
-| `output.mp4` | Tell user to re-render: `python run.py render --project <name>` |
+| `output.mp4` | Tell user to re-render (Step 3) — run the Render SOP: `scripts/launch_render.ps1 -Project <name>` (cleans `remotion-*` temp dirs, redirects `TMP` to `.render-tmp`, launches render in an external terminal). Never run `python run.py render` inline. |
 
 ## Why bulk?
 
