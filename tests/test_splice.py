@@ -277,3 +277,41 @@ def test_apply_all_pending_uses_splice():
     (vdir / "manifest.json").read_text  # applied now set
     manifest = json.loads((vdir / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["applied"] == "v1"
+
+
+def test_apply_pcm_eats_half_gap_and_locks_next_captions():
+    """Replaced clips eat half the flanking silence; the next slot's captions
+    shift by the same amount so they stay locked to the audio.
+
+    chunk_001: slot0 = "ক।" [0.0, 0.15], slot1 = "দ।" [0.3, 0.45], gap 0.15.
+    Replace slot0 with a 0.2s clip. The clip eats half the gap (0.075), so
+    slot1's slice starts at 0.225 and its first letter lands at cursor(0.2)
+    + lead(0.075) == 0.275.
+    """
+    _reset_chunk()
+    _make_chunk(
+        ["ক", "।", " ", "দ", "।"],
+        [0.0, 0.10, 0.20, 0.30, 0.40],
+        [0.09, 0.15, 0.29, 0.39, 0.45],
+        0.50,
+    )
+    splice.prepare_chunk(TEST_PROJECT, 1)
+
+    vdir = splice._version_dir(TEST_PROJECT, 1, 0)
+    vdir.mkdir(parents=True, exist_ok=True)
+    _write_alignment(vdir / "v1.json", ["ন"], [0.0], [0.2])
+    _make_silent_mp3(vdir / "v1.mp3", 0.2)
+    (vdir / "manifest.json").write_text(
+        json.dumps({"versions": ["v0", "v1"], "active": "v1", "applied": "v1"}),
+        encoding="utf-8",
+    )
+
+    result = splice.apply_versions_by_pcm(TEST_PROJECT, 1, {0: "v1"})
+    assert result["replacements"] == 1
+
+    rebuilt = _reload_chunk()
+    # rebuilt chars: 0="ন" (clip), 1=" " (boundary space), 2="দ", 3="।"
+    assert rebuilt["character_start_times_seconds"][0] == 0.0
+    assert abs(rebuilt["character_start_times_seconds"][2] - 0.275) < 0.05
+    # total audio == clip (0.2) + slot1 slice pristine[0.225, 0.5] (0.275)
+    assert abs(_chunk_duration(_chunk_dir() / "chunk_001.mp3") - 0.475) < 0.05

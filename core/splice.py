@@ -40,6 +40,10 @@ from core import config, audio_join
 
 SENTENCE_ENDERS = ("।", "?", "!", "॥")
 
+# Max seconds of inter-sentence silence a replaced clip may eat per side so its
+# edges land in clean silence instead of exactly on the caption boundary.
+GAP_CAP = 0.150
+
 _PRISTINE_DIR = "_pristine"
 _VERSION_DIR = "_versions"
 
@@ -374,9 +378,11 @@ def apply_versions_by_pcm(
          version if the manifest has one, else the pristine original slice. Slots in
          version_map override the manifest.
       2. Decode that base audio to PCM once.
-      3. For each slot, cut at its caption boundary (start_sec/end_sec from the
-         base alignment) and insert that slot's clip PCM — replaced sentences get
-         the version clip, untouched sentences get their pristine PCM verbatim.
+      3. For each slot, cut and insert that slot's clip PCM — replaced sentences
+         get the version clip, untouched sentences get their pristine PCM verbatim.
+         A replaced clip eats half of each flanking silence gap (capped at GAP_CAP)
+         so its edges land in clean silence instead of exactly on the caption
+         boundary; only its two neighboring slices move.
       4. Encode the assembled PCM once.
       5. Rebuild the alignment from each slot's alignment (version alignment, or
          the pristine slice) offset by the running measured duration.
@@ -447,18 +453,46 @@ def apply_versions_by_pcm(
 
         # ── 3. Assemble audio: each slot is its clip's PCM; untouched slots are
         #       cut verbatim from pristine. ──
+        base_dur_sec = base_dur_samples / sr
+
+        # Gap-occupying cuts: a replaced clip eats half of each flanking silence
+        # gap (capped) instead of being cut exactly at the caption boundary, so
+        # its edges sit in clean silence and never double up against a
+        # mis-aligned neighbor letter.
+        left_cuts: dict[int, float] = {}
+        right_cuts: dict[int, float] = {}
+        for idx, slot in enumerate(base_slots):
+            i = slot["sent_idx"]
+            if i not in clips_pcm:
+                continue
+            if idx > 0:
+                left_gap = max(0.0, slot["start_sec"] - base_slots[idx - 1]["end_sec"])
+                left_cuts[i] = max(0.0, slot["start_sec"] - min(left_gap / 2, GAP_CAP))
+            else:
+                left_cuts[i] = 0.0
+            if idx + 1 < len(base_slots):
+                right_gap = max(0.0, base_slots[idx + 1]["start_sec"] - slot["end_sec"])
+                right_cuts[i] = min(base_dur_sec, slot["end_sec"] + min(right_gap / 2, GAP_CAP))
+            else:
+                right_cuts[i] = base_dur_sec
+
         pieces: list[tuple[int, int, int, bytes]] = []
+        slice_start_sec: dict[int, float] = {}
         for idx, slot in enumerate(base_slots):
             i = slot["sent_idx"]
             next_start = base_slots[i + 1]["start_sec"] if i + 1 < len(base_slots) else None
-            start_s = round(slot["start_sec"] * sr)
-            end_s = round((next_start if next_start is not None else base_dur_samples / sr) * sr)
             clip = clips_pcm.get(i)
-            pieces.append((
-                start_s,
-                end_s,
-                clip if clip is not None else base_bytes[start_s * 2 * ch:end_s * 2 * ch],
-            ))
+            if clip is not None:
+                pieces.append((0, 0, clip))
+                continue
+            start_sec = right_cuts[i - 1] if i - 1 in right_cuts else slot["start_sec"]
+            end_sec = left_cuts[i + 1] if i + 1 in left_cuts else (
+                next_start if next_start is not None else base_dur_sec
+            )
+            slice_start_sec[i] = start_sec
+            start_s = round(start_sec * sr)
+            end_s = round(end_sec * sr)
+            pieces.append((start_s, end_s, base_bytes[start_s * 2 * ch:end_s * 2 * ch]))
 
         # Rebuild the audio slot-by-slot (PCM, lossless for untouched slots).
         out_parts: list[bytes] = []
@@ -479,6 +513,10 @@ def apply_versions_by_pcm(
         for slot in base_slots:
             i = slot["sent_idx"]
             a = _normalize(aligns[i])
+            # A slot whose slice begins in leading silence (the previous replaced
+            # slot ate half the gap) shifts its captions so the first letter
+            # stays locked to the audio.
+            lead = (slot["start_sec"] - slice_start_sec[i]) if i in slice_start_sec else 0.0
             if final_chars and not final_chars[-1].isspace() and a["characters"]:
                 t = final_ends[-1] if final_ends else 0.0
                 final_chars.append(" ")
@@ -490,8 +528,8 @@ def apply_versions_by_pcm(
                 a["character_end_times_seconds"],
             ):
                 final_chars.append(ch_)
-                final_starts.append(round(s + cursor, 6))
-                final_ends.append(round(e + cursor, 6))
+                final_starts.append(round(s + cursor + lead, 6))
+                final_ends.append(round(e + cursor + lead, 6))
             piece_dur = len(out_parts[i]) / (2 * ch * sr)
             cursor += piece_dur
 
