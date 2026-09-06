@@ -45,7 +45,8 @@ def run_step(step: str, project: str, **kwargs):
         run(project, studio=not kwargs.get("no_studio", False))
     elif step == "images":
         from pipeline.phase3_create import run
-        run(project, max_workers=kwargs.get("workers", 3))
+        run(project, max_workers=kwargs.get("workers", 3),
+            force=kwargs.get("force", False), only=kwargs.get("only"))
     elif step == "render":
         from pipeline.phase4_render import run
         run(project, concurrency=kwargs.get("concurrency"))
@@ -118,6 +119,10 @@ def main():
                         help="(preview) Prepare files only, skip Remotion Studio launch")
     parser.add_argument("--workers", type=int, default=3,
                         help="(images) Concurrent image generation workers")
+    parser.add_argument("--force", action="store_true",
+                        help="(images) Regenerate even if the image file exists")
+    parser.add_argument("--only", type=str, default=None,
+                        help="(images) Comma-separated scene ids to (re)generate, e.g. 3,32")
     parser.add_argument("--concurrency", type=int, default=None,
                         help="(render) Remotion rendering concurrency")
     args = parser.parse_args()
@@ -146,6 +151,9 @@ def main():
 
         print(f"\n  Pipeline complete -> projects/{args.project}/output.mp4")
     else:
+        only_ids = None
+        if args.only:
+            only_ids = [int(x) for x in args.only.split(",") if x.strip()]
         run_step(
             args.step, args.project,
             keep_chunks=args.keep_chunks,
@@ -153,6 +161,8 @@ def main():
             no_studio=args.no_studio,
             workers=args.workers,
             concurrency=args.concurrency,
+            force=args.force,
+            only=only_ids,
         )
 
 

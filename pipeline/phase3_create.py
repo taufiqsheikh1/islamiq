@@ -20,17 +20,20 @@ def _id_counter() -> Iterator[int]:
 
 
 def _generate_one(scene_id: int, concept: str, out_path: Path,
-                  aspect_ratio: str | None, retries: int) -> tuple[int, bool]:
+                  aspect_ratio: str | None, retries: int,
+                  force: bool = False) -> tuple[int, bool]:
     cfg = config.load()["image_gen"]
     provider = cfg.get("provider", "placeholder")
 
     # Skip if file already exists (shared image from another branch)
-    if out_path.exists():
+    if out_path.exists() and not force:
         print(f"  [skip] Image {scene_id} exists — shared, reusing")
         return scene_id, True
 
     for attempt in range(1, retries + 1):
-        if image_gen.generate(concept, out_path, aspect_ratio=aspect_ratio, seed=scene_id):
+        # Vary seed per attempt so re-runs of an identical prompt differ.
+        if image_gen.generate(concept, out_path, aspect_ratio=aspect_ratio,
+                              seed=scene_id * 10 + attempt):
             return scene_id, True
         print(f"  [warn] Image {scene_id} failed (attempt {attempt}/{retries})")
 
@@ -41,7 +44,8 @@ def _generate_one(scene_id: int, concept: str, out_path: Path,
     return scene_id, False
 
 
-def run(project: str, *, max_workers: int = 1) -> list[Path]:
+def run(project: str, *, max_workers: int = 1, force: bool = False,
+        only: list[int] | None = None) -> list[Path]:
     proj = config.project_dir(project)
     plan_path = proj / "production_plan.json"
     if not plan_path.exists():
@@ -59,6 +63,8 @@ def run(project: str, *, max_workers: int = 1) -> list[Path]:
     for img in plan.image_layers:
         if not img.concept:
             continue
+        if only is not None and img.id not in only:
+            continue
         out_path = assets_dir / f"scene_{img.id}_base.png"
         tasks.append((img.id, img.concept, out_path))
 
@@ -70,7 +76,8 @@ def run(project: str, *, max_workers: int = 1) -> list[Path]:
     generated: list[Path] = []
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         futures = {
-            executor.submit(_generate_one, sid, concept, out, aspect_ratio, retries): (sid, out)
+            executor.submit(_generate_one, sid, concept, out, aspect_ratio,
+                            retries, force): (sid, out)
             for sid, concept, out in tasks
         }
         for future in as_completed(futures):

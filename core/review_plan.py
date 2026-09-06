@@ -263,6 +263,35 @@ def timeline(project: str):
     else:
         print(f"  {missing_refs} verse_card block(s) missing references (Kalimas and supplications excluded).")
 
+    # ── IMAGE RATE ──────────────────────────────────────────────────────
+    print(f"\n{'='*80}")
+    print("IMAGE RATE CHECK (target 3.0 ±0.5 pics/min):")
+    if images:
+        span = images[-1]["end_sec"] - images[0]["start_sec"]
+        if span > 0:
+            rate = len(images) * 60.0 / span
+            in_range = 2.5 <= rate <= 3.5
+            mark = "" if in_range else "  << OUT OF RANGE"
+            print(f"  {len(images)} images over {span/60:.2f} min "
+                  f"= {rate:.2f} pics/min{mark}")
+            if not in_range:
+                sync_issues += 1
+            gaps = []
+            for k in range(1, len(images)):
+                gap = images[k]["start_sec"] - images[k - 1]["start_sec"]
+                if gap > 45:
+                    gaps.append(f"  GAP >45s before image #{images[k]['id']} "
+                                f"({gap:.0f}s)")
+            for g in gaps:
+                print(g)
+            sync_issues += len(gaps)
+            shorts = [img["id"] for img in images
+                      if (img["end_sec"] - img["start_sec"]) < 6]
+            if shorts:
+                print(f"  SHORT nodes <6s: {shorts} (consider merging)")
+    else:
+        print("  no image layers found")
+
     # ── PROMPT INTEGRITY ────────────────────────────────────────────────
     print(f"\n{'='*80}")
     print("IMAGE PROMPT INTEGRITY CHECK:")

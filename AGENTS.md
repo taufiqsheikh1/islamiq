@@ -10,8 +10,8 @@ AI-directed video production pipeline for Bengali Islamic educational content (Q
 
 ### Step 1 — TTS (user places `script.txt`, asks for audio)
 1. Run `python run.py tts --project <name>` — generates chunks + `audio.mp3` + `script.srt`.
-2. **STOP.** User manually reviews the audio in the Audio Fixer GUI (`python gui/server.py`).
-3. User finalizes the audio, then tells you → **Step 2**.
+2. **STOP.** Launch the Audio Fixer GUI in an external terminal — run `scripts/launch_audiofixer.ps1` (spawns `python gui/server.py` at http://localhost:8765 independently). Do NOT tell the user to run it themselves.
+3. User reviews/fixes the audio in the GUI, finalizes it, then tells you → **Step 2**.
 
 ### Step 2 — Make the video (user asks; no permission needed for images)
 1. **Check what exists** in `projects/<name>/` — ls it. Figure out what's missing. If no `sentence_map.json`, run `python -m core.sentence_map "projects/<name>/script.srt" "projects/<name>/sentence_map.json"`.
@@ -77,6 +77,7 @@ islamiq/
 | `run.py tts` | Generate audio + SRT from script.txt |
 | `run.py images` | Generate real AI images |
 | `run.py render` | Render final video via Remotion (auto-stitches brand intro/outro) |
+| `scripts/launch_audiofixer.ps1` | Open the Audio Fixer GUI in an external terminal |
 | `scripts/launch_studio.ps1` | Open Remotion Studio preview in an external terminal |
 | `scripts/launch_render.ps1` | Render SOP: clean temp dirs + launch render in an external terminal |
 
