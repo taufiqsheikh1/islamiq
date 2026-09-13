@@ -1,26 +1,29 @@
 ---
 name: audio-fixer
-description: Fix pronunciation or text errors in TTS audio by surgically replacing sentences within chunks. Use when user reports a word pronounced wrong, a sentence needs rephrasing, or audio needs correction.
+description: Fix pronunciation or text errors in TTS audio by regenerating individual sentences and re-rendering the timeline. Use when user reports a word pronounced wrong, a sentence needs rephrasing, or audio needs correction.
 ---
 
 ## What I Do
 
-I help you surgically fix audio issues in islamiq projects. I operate at the chunk level (pre-rejoin), replacing individual sentences without regenerating entire chunks.
+I help you surgically fix audio issues in islamiq projects. I regenerate individual sentences (not whole chunks) via ElevenLabs, store each take as a "version" clip, and re-render audio.mp3 + script.srt + sentence_map.json from the canonical timeline. The chunk files are never mutated — edits live in version manifests (`_tts_chunks/_versions/chunk_NNN/sent_MMM/manifest.json`).
 
 ## Tool Commands
 
 ```
-# Find which chunk+ sentence contains a word
+# Find which chunk+sentence contains a word
 python -m core.audio_fix <project> find <word> [--chunk N] [--time <s>]
 
 # Show details about a specific sentence
 python -m core.audio_fix <project> show <chunk> <sent>
 
-# Save version only (no chunk patch) — GUI uses this
+# Save a version only (no commit, no rebuild) — GUI uses this
 python -m core.audio_fix <project> save <chunk> <sent> [--new-text "replacement text"]
 
-# Apply all saved versions in a chunk (bulk, no cascade)
+# Commit all pending versions in a chunk (updates manifests only)
 python -m core.audio_fix <project> apply <chunk>
+
+# Rebuild audio.mp3 + script.srt + sentence_map.json from committed versions
+python run.py rejoin --project <name>
 ```
 
 ## Workflow
@@ -33,7 +36,7 @@ When user reports an audio issue (e.g., "word X sounds wrong" or "sentence Y sho
 python -m core.audio_fix <project> find "<word>" [--time <approx_seconds>]
 ```
 
-If multiple matches found, use --time to filter. If only one, proceed. Present results to user for confirmation.
+If multiple matches found, use --time to filter. Present results to user for confirmation.
 
 ### 2. Show details (optional but recommended)
 
@@ -43,79 +46,50 @@ python -m core.audio_fix <project> show <chunk> <sent>
 
 Confirms the exact text, timing, and surrounding context before making changes.
 
-### 3. Fix — choose method based on count
+### 3. Fix
 
-#### Single fix on a chunk
-A single fix has no cascade risk:
 ```
 python -m core.audio_fix <project> fix <chunk> <sent> [--new-text "corrected text here"]
 ```
 
-#### Multiple fixes on the same chunk (2+)
-**Always use the bulk method** to avoid cascading drift from sequential MP3 cutting:
+`fix` generates a new version, commits it, and rebuilds audio + SRT + sentence_map in one step. Use `save` instead if you only want to create the version and let the user decide via the GUI. Multiple fixes on the same chunk are safe in any order — the timeline model re-renders from pristine chunks, so there is no cascade drift (see "Why this is safe" below).
 
-**Step A — Fix each sentence (saves versions without patching the chunk):**
-```
-python -m core.audio_fix <project> fix <chunk> <sent> [--new-text "..."]
-python -m core.audio_fix <project> fix <chunk> <other_sent> [--new-text "..."]
-```
+### 4. Rejoin (rebuild everything)
 
-Each `fix` command saves a version (v1) but does NOT patch the chunk.
-The chunk stays in its ORIGINAL state.
-
-**Step B — Apply all saved versions at once (no cascade):**
-```
-python -m core.audio_fix <project> apply <chunk>
-```
-
-The tool auto-discovers all saved versions in the chunk, restores the
-original from backup, cuts ALL holes simultaneously, places ALL version
-MP3s, and stitches once — zero cascade drift.
-
-### 4. Rejoin
-
-After all fixes are done:
-```
-python run.py tts --project <name> --rejoin
-```
-
-This rebuilds audio.mp3 + script.srt from all chunks (with the patched ones).
-
-### 5. Regenerate sentence_map
+After committing fixes, rebuild the deliverables:
 
 ```
-python -m core.sentence_map "projects/<name>/script.srt" "projects/<name>/sentence_map.json"
+python run.py rejoin --project <name>
 ```
 
-Always needed after rejoin since sentence timings may have shifted.
+This rebuilds audio.mp3 + script.srt + sentence_map.json from the pristine chunks plus committed version clips — no ElevenLabs calls. The sentence_map is rebuilt automatically; do NOT run `core.sentence_map` manually.
 
-### 6. Cascade — what to redo downstream
+### 5. Cascade — what to redo downstream
 
-After fix + rejoin + sentence_map, check what exists and cascade:
+After fix + rejoin, check what exists and cascade:
 
 | If this exists... | Then... |
 |---|---|
 | `design.yaml` | delta < 0.5s → skip. 0.5-3s → check if sentence indices shifted across branch boundaries, adjust manually. >3s → run `/compile <name>` + `/review <name>` + `/verify-sync <name>` |
 | `production_plan.json` | Run `/compile <name>` (if recompiling, also `/review` + `/verify-sync`) |
 | `assets/` | Images still valid — their timing follows branch sentence_ranges from design.yaml |
-| `output.mp4` | Tell user to re-render (Step 3) — run the Render SOP: `scripts/launch_render.ps1 -Project <name>` (cleans `remotion-*` temp dirs, redirects `TMP` to `.render-tmp`, launches render in an external terminal). Never run `python run.py render` inline. |
-
-## Why bulk?
-
-**The "kurkuraner" problem:** Sequential "cut one hole → stitch → cut next hole" causes MP3 frame imprecision to accumulate. Each cut lands a few frames off, and boundary-space characters may be included or excluded differently. With 2+ fixes on the same chunk, the drift becomes audible (doubled syllables, clipped words).
-
-**The fix:** Cut ALL holes at once → place ALL replacements → stitch once. The bulk method (`apply_versions_bulk()`) does exactly this. It also uses epsilon-tolerant (1e-4) character-level boundary detection to avoid missed floating-point comparisons.
+| `output.mp4` | Tell user to re-render: `python run.py render --project <name>` |
 
 ## GUI Workflow
 
 The Audio Fixer GUI (`python gui/server.py`):
-1. Click **Regen** on a sentence → version saved, chunk left unchanged, green dot appears
-2. Continue regenerating other sentences as needed
-3. Click **Apply** (bottom toolbar) → all saved versions applied simultaneously to original chunks
-4. Chunks rebuilt cleanly — no cascade drift
+1. Click **Regen** on a sentence → a new version is generated and saved (chunks untouched), and the clip plays for quick audition.
+2. Continue regenerating other sentences as needed; use the `< >` nav to audition versions.
+3. Click **Play** → the server renders a preview with all pending versions spliced in (exactly what Apply will produce).
+4. Click **Apply** (bottom toolbar) → all pending versions are committed and audio + subtitles + sentence_map are rebuilt.
+
+## Why this is safe
+
+Audio.mp3 is always *rendered* from pristine chunk files + version clips + inter-chunk gaps (`core/timeline.py`). Sentence timestamps are derived only from REAL audio durations, never from character-array arithmetic, so regenerating a sentence can never drift the timestamps of anything after it — no matter how many sentences you fix, or in what order.
 
 ## Important
 
-- Always fix at the chunk level, never on post-rejoin audio
+- Fix at the sentence level; chunks are never mutated.
+- `apply` only commits manifests (fast). `rejoin`/`rebuild` is what writes audio + SRT + map.
 - Most pronunciation fixes have negligible delta (<0.5s). Text rewrites can cause larger shifts.
-- After `apply`, the backup is re-created (safe state). Subsequent saves can be applied normally.
+- Prepend audio (`prepend_audio.mp3` + `.srt`) is honored by `rejoin`.

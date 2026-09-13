@@ -28,11 +28,7 @@ A gap is inserted after the prepend audio just like between any two chunks.
 """
 import subprocess
 import tempfile
-import shutil
 from pathlib import Path
-
-SAMPLE_RATE = 44100
-CHANNELS = 2
 
 
 # ---------------------------------------------------------------------------
@@ -49,51 +45,22 @@ def probe_duration(path: Path) -> float:
     return float(out.stdout.strip())
 
 
-def pcm_sample_count(path: Path, sample_rate: int = SAMPLE_RATE) -> int:
-    """Exact decoded sample count of an audio file.
+# ---------------------------------------------------------------------------
+# Silence generation
+# ---------------------------------------------------------------------------
 
-    MMP3 container durations are frame-quantized (encoder delay + padding),
-    so ffprobe duration is never exact. Counting the decoded PCM samples is
-    the deterministic ground truth.
-    """
-    out = subprocess.run(
-        ["ffmpeg", "-v", "error", "-i", str(path),
-         "-f", "s16le", "-ac", str(CHANNELS), "-ar", str(sample_rate), "-"],
-        capture_output=True, timeout=120,
-    )
-    if out.returncode != 0:
-        raise RuntimeError(f"ffmpeg decode failed for {path}:\n{out.stderr[-2000:]}")
-    return len(out.stdout) // (2 * CHANNELS)
-
-
-def pcm_duration(path: Path, sample_rate: int = SAMPLE_RATE) -> float:
-    """Exact decoded duration of an audio file, in seconds."""
-    return pcm_sample_count(path, sample_rate) / sample_rate
-
-
-def decode_to_pcm(src: Path, dst: Path, sample_rate: int = SAMPLE_RATE) -> None:
-    """Decode src to raw stereo s16le PCM at dst (deterministic ground truth)."""
-    r = subprocess.run(
-        ["ffmpeg", "-y", "-v", "error", "-i", str(src),
-         "-f", "s16le", "-ac", str(CHANNELS), "-ar", str(sample_rate),
-         "-acodec", "pcm_s16le", str(dst)],
-        capture_output=True, text=True,
-    )
+def make_silence(duration_ms: int, out_path: Path) -> None:
+    """Generate a short silent MP3 of exactly `duration_ms` milliseconds."""
+    dur_sec = duration_ms / 1000.0
+    cmd = [
+        "ffmpeg", "-y",
+        "-f", "lavfi", "-i", f"aevalsrc=0:s=44100:c=stereo:d={dur_sec:.4f}",
+        "-c:a", "libmp3lame", "-q:a", "9",
+        str(out_path),
+    ]
+    r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
-        raise RuntimeError(f"ffmpeg PCM decode failed:\n{r.stderr[-2000:]}")
-
-
-def pcm_to_mp3(pcm_path: Path, out_path: Path, sample_rate: int = SAMPLE_RATE) -> None:
-    """Encode a raw stereo s16le PCM file to MP3 in a single pass."""
-    r = subprocess.run(
-        ["ffmpeg", "-y", "-v", "error",
-         "-f", "s16le", "-ac", str(CHANNELS), "-ar", str(sample_rate),
-         "-i", str(pcm_path),
-         "-c:a", "libmp3lame", "-q:a", "2", str(out_path)],
-        capture_output=True, text=True,
-    )
-    if r.returncode != 0:
-        raise RuntimeError(f"ffmpeg PCM encode failed:\n{r.stderr[-2000:]}")
+        raise RuntimeError(f"ffmpeg silence gen failed:\n{r.stderr[-2000:]}")
 
 
 # ---------------------------------------------------------------------------
@@ -116,11 +83,9 @@ def concat_audio(
                kept chunks. When None a system temp dir is used and cleaned up
                automatically.
 
-    Returns a list of the *raw* chunk durations. When gap_ms == 0 these are the
-    file's real (measured) durations. When gap_ms > 0 the durations are the
-    exact PCM sample counts of each chunk (decoded) — the silence is added as
-    exactly `gap_ms/1000 * SAMPLE_RATE` zero samples per boundary, so the
-    returned durations plus the *exact* gap always reproduce the output file.
+    Returns a list of the *raw* chunk durations (measured before any gap is
+    added). tts.py passes this list straight to merge_segments, which handles
+    the gap accounting separately via gap_sec — keeping the two concerns apart.
     """
     if not chunk_paths:
         raise ValueError("concat_audio: no chunk files given")
@@ -132,83 +97,43 @@ def concat_audio(
         out_path.write_bytes(chunk_paths[0].read_bytes())
         return raw_durations
 
-    if gap_ms > 0:
-        return _concat_with_exact_pcm_gap(chunk_paths, out_path, gap_ms, _tmp_dir)
+    if gap_ms == 0:
+        # Fast path: no gaps — stream-copy concat, no temp files needed.
+        _stream_copy_concat(chunk_paths, out_path)
+        return raw_durations
 
-    # Fast path: no gaps — stream-copy concat, no temp files needed.
-    _stream_copy_concat(chunk_paths, out_path)
-    return raw_durations
+    # --- Gap path: interleave a silence clip between every pair of chunks ---
+    use_external_tmp = _tmp_dir is not None
+    if use_external_tmp:
+        tmp = _tmp_dir
+        tmp.mkdir(exist_ok=True)
+        silence_path = tmp / "_gap_silence.mp3"
+        cleanup_silence = True
+    else:
+        _td = tempfile.TemporaryDirectory()
+        tmp = Path(_td.name)
+        silence_path = tmp / "_gap_silence.mp3"
+        cleanup_silence = False   # TemporaryDirectory handles it
 
-
-def _concat_with_exact_pcm_gap(
-    chunk_paths: list[Path],
-    out_path: Path,
-    gap_ms: int,
-    _tmp_dir: Path | None,
-) -> list[float]:
-    """Decode chunks to PCM, splice EXACT zero-samples of silence, encode once.
-
-    This is the deterministic path: the silence between two chunks is exactly
-    `gap_ms/1000 * SAMPLE_RATE` samples — no frame rounding, no encoder delay,
-    no post-hoc measurement. The whole assembled PCM stream is encoded to MP3
-    in a single pass.
-    """
-    gap_samples = round(gap_ms / 1000.0 * SAMPLE_RATE)
-    silence = b"\x00" * (gap_samples * 2 * CHANNELS)
-
-    pcm_dir = _tmp_dir if _tmp_dir is not None else None
-    manifest_tmp = None
-    if pcm_dir is None:
-        manifest_tmp = tempfile.TemporaryDirectory()
-        pcm_dir = Path(manifest_tmp.name)
-    pcm_dir.mkdir(exist_ok=True)
-
-    chunks_pcm: list[Path] = []
-    durations: list[float] = []
-    assembled = None
     try:
-        for i, chunk in enumerate(chunk_paths):
-            pcm_path = pcm_dir / f"_pcm_{i:03d}.s16le"
-            r = subprocess.run(
-                ["ffmpeg", "-y", "-v", "error", "-i", str(chunk),
-                 "-f", "s16le", "-ac", str(CHANNELS), "-ar", str(SAMPLE_RATE),
-                 "-acodec", "pcm_s16le", str(pcm_path)],
-                capture_output=True, text=True,
-            )
-            if r.returncode != 0:
-                raise RuntimeError(f"ffmpeg PCM decode failed:\n{r.stderr[-2000:]}")
-            n_bytes = pcm_path.stat().st_size
-            durations.append(round(n_bytes / (2 * CHANNELS) / SAMPLE_RATE, 6))
-            chunks_pcm.append(pcm_path)
+        make_silence(gap_ms, silence_path)
 
-        # Interleave PCM chunks with exact silence blocks.
-        assembled = pcm_dir / "_assembled.s16le"
-        with open(assembled, "wb") as fout:
-            for i, pcm_path in enumerate(chunks_pcm):
-                with open(pcm_path, "rb") as fin:
-                    shutil.copyfileobj(fin, fout)
-                if i < len(chunks_pcm) - 1:
-                    fout.write(silence)
+        # Build ordered file list: chunk, silence, chunk, silence, ..., chunk
+        ordered: list[Path] = []
+        for idx, chunk_path in enumerate(chunk_paths):
+            ordered.append(chunk_path)
+            if idx < len(chunk_paths) - 1:
+                ordered.append(silence_path)
 
-        r = subprocess.run(
-            ["ffmpeg", "-y", "-v", "error",
-             "-f", "s16le", "-ac", str(CHANNELS), "-ar", str(SAMPLE_RATE),
-             "-i", str(assembled),
-             "-c:a", "libmp3lame", "-q:a", "2",
-             str(out_path)],
-            capture_output=True, text=True,
-        )
-        if r.returncode != 0:
-            raise RuntimeError(f"ffmpeg encode failed:\n{r.stderr[-2000:]}")
+        _stream_copy_concat(ordered, out_path)
+
     finally:
-        for pcm_path in chunks_pcm:
-            pcm_path.unlink(missing_ok=True)
-        if assembled is not None:
-            assembled.unlink(missing_ok=True)
-        if manifest_tmp is not None:
-            manifest_tmp.cleanup()
+        if cleanup_silence:
+            silence_path.unlink(missing_ok=True)
+        elif not use_external_tmp:
+            _td.cleanup()
 
-    return durations
+    return raw_durations
 
 
 def _stream_copy_concat(paths: list[Path], out_path: Path) -> None:

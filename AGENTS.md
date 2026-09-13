@@ -14,7 +14,7 @@ AI-directed video production pipeline for Bengali Islamic educational content (Q
 3. User reviews/fixes the audio in the GUI, finalizes it, then tells you → **Step 2**.
 
 ### Step 2 — Make the video (user asks; no permission needed for images)
-1. **Check what exists** in `projects/<name>/` — ls it. Figure out what's missing. If no `sentence_map.json`, run `python -m core.sentence_map "projects/<name>/script.srt" "projects/<name>/sentence_map.json"`.
+1. **Check what exists** in `projects/<name>/` — ls it. Figure out what's missing. If no `sentence_map.json`, run `python run.py rejoin --project <name>` — the canonical timeline rebuilds audio.mp3 + script.srt + sentence_map.json from the pristine chunks (no TTS calls). (Only if no `_tts_chunks/` exists either, say "need TTS first — run `/tts <name>`".)
 2. **Load skills**: `Skill` → `video-director` (core methodology). Load `video-patterns` in Phase 4 for reference. Load `video-review` before running review.
 3. **Read and internalize**: Read `script.txt` fully. Read `sentence_map.json` for structure and timestamps. Understand the narrative arc, tone, sacred text references. Read `brand/design_standard.yaml`.
 4. **Plan recursively** (top-down tree method):
@@ -71,7 +71,8 @@ islamiq/
 | `core/tree_plan.py` | Compiles design.yaml → production_plan.json |
 | `core/review_plan.py` | Viewer timeline analysis, layout/duration warnings |
 | `core/plan_tools.py` | Sync timings, stage assets, validate plans |
-| `core/audio_fix.py` | Surgical audio sentence replacement (find + fix + fix-bulk) |
+| `core/audio_fix.py` | Sentence-level audio fixing (find + show + save + fix + apply + migrate) |
+| `core/timeline.py` | Canonical timeline — renders audio.mp3 + script.srt + sentence_map.json from pristine chunks + version clips |
 | `core/image_gen.py` | Pollinations.AI image generation |
 | `pipeline/preview.py` | Placeholder images + Remotion Studio prep |
 | `run.py tts` | Generate audio + SRT from script.txt |

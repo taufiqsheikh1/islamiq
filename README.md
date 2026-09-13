@@ -9,7 +9,7 @@ The AI director (embedded in `AGENTS.md`) plans every video. See [`AGENTS.md`](.
 ### Quick commands
 
 ```bash
-# Generate audio + SRT
+# Generate audio + SRT + sentence_map.json
 python run.py tts --project <name>
 
 # Plan the video (AI does this in Plan mode → Build mode)
@@ -29,7 +29,7 @@ python run.py render --project <name>
 
 ### GUI — Audio Fixer
 
-A browser-based tool for surgically correcting TTS audio. Double-click a sentence to mark it for regeneration, edit script text inline, then Generate to run ElevenLabs on just the selected chunks.
+A browser-based tool for surgically correcting TTS audio at the **sentence** level. Regenerate individual sentences (not whole chunks), audition the takes, preview the full timeline with pending versions spliced in, then Apply to rebuild audio + subtitles + sentence_map. Chunk files are never modified — the final audio is rendered from pristine chunks + committed version clips by `core/timeline.py`.
 
 ```
 start.bat              # Double-click to launch
@@ -43,6 +43,8 @@ See [`gui/README.md`](./gui/README.md) for full documentation.
 | Tool | Purpose |
 |------|---------|
 | `gui/server.py` | Browser GUI for audio fixing (launched via `start.bat`) |
+| `core/timeline.py` | Canonical timeline — renders audio.mp3 + script.srt + sentence_map.json from pristine chunks + version clips |
+| `core/audio_fix.py` | Sentence-level audio fixing (find + show + save + fix + apply + migrate) |
 | `core/sentence_map.py` | SRT → sentence-level timestamps |
 | `core/tree_plan.py` | Compiles design_tree.md → production_plan.json |
 | `core/plan_tools.py` | Sync timings, stage assets, validate plans |

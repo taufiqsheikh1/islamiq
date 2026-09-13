@@ -3,8 +3,8 @@
 islamiq — AI-Directed Video Production Pipeline
 
 Pipeline:
-  tts      script.txt -> audio.mp3 + script.srt + sentence_map.json
-  rejoin   Rebuild audio + srt from cached chunks (no API)
+  tts      script.txt -> audio.mp3 + script.srt + sentence_map.json (canonical timeline)
+  rejoin   Rebuild audio + srt + map from cached chunks (no API, same timeline path)
   ai-plan  AI reads sentence_map, writes production_plan.json
   preview  Placeholder images + Remotion Studio timeline review
   images   Real AI image generation from concepts
@@ -114,7 +114,7 @@ def main():
     parser.add_argument("--keep-chunks", action="store_true", default=False,
                         help="(tts) Keep per-chunk audio files after joining")
     parser.add_argument("--gap-ms", type=int, default=None, dest="gap_ms",
-                        help="(tts/rejoin) Override gap_ms from config.json")
+                        help="(deprecated) gap is fixed by config in the timeline model; ignored with a warning")
     parser.add_argument("--no-studio", action="store_true", default=False,
                         help="(preview) Prepare files only, skip Remotion Studio launch")
     parser.add_argument("--workers", type=int, default=3,
