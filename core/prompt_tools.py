@@ -125,6 +125,7 @@ def cmd_list(proj: Path) -> None:
     brs = _branches(text)
     lines = text.split("\n")
     durs = [_load_durations(proj, b) for b in brs]
+    flagged = []
     for k, br in enumerate(brs):
         p = _prompt_text(lines, br)
         d = durs[k]
@@ -133,7 +134,19 @@ def cmd_list(proj: Path) -> None:
         print(f"\n#{k:<3} {br['id']}  sents {rng} ({span})")
         print(textwrap.fill(p, width=96, initial_indent="    ",
                             subsequent_indent="    "))
+        warns = _warn(p)
+        for w in warns:
+            print(f"    ⚠ {w}")
+        if warns:
+            flagged.append((k, br["id"], warns))
     print("\n" + "=" * 96)
+    if flagged:
+        print(f"FLAGGED PROMPTS ({len(flagged)}): use `set <n>` to rewrite")
+        for k, bid, warns in flagged:
+            print(f"  #{k} [{bid}] — {'; '.join(warns)}")
+    else:
+        print("No flagged prompts.")
+    print("=" * 96)
     for n in _stats(brs, durs):
         print(n)
 

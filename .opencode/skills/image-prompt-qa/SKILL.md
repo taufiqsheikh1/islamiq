@@ -1,3 +1,8 @@
+---
+name: image-prompt-qa
+description: Audit and fix image prompts for islamiq videos — flags scenes where the weak image model would add humans (especially women) and gives the workflow to regenerate only the offending scene. Use after drafting design.yaml and after generation when a scene needs replacement.
+---
+
 # Skill: image-prompt-qa
 
 Use this skill whenever image prompts are being written or reviewed for an islamiq video:
