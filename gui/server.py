@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """gui/server.py — HTTP server for islamiq Audio Fixer."""
 
-import json, os, re, sys, webbrowser
+import json, os, re, subprocess, sys, webbrowser
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 
@@ -9,7 +9,7 @@ ROOT = Path(__file__).parent.parent
 GUI_DIR = Path(__file__).parent
 
 sys.path.insert(0, str(ROOT))
-from core import config, audio_fix, timeline
+from core import config, audio_fix
 
 
 def find_projects():
@@ -22,23 +22,57 @@ def find_projects():
 
 
 def build_sentence_data(project):
-    """Build sentence data with word timings and version info per sentence.
+    """Build sentence data with word timings and version info per sentence."""
+    proj_path = config.project_dir(project)
+    chunk_dir = proj_path / "_tts_chunks"
+    chunk_files = sorted(chunk_dir.glob("chunk_*.json"))
 
-    Timestamps come from the canonical timeline (core/timeline.py), which
-    derives them from real audio durations. The GUI always sees the "current
-    state" — pending (active) versions are reflected in the timings so preview
-    playback and word highlighting agree with the audio being played.
-    """
-    audio_fix.ensure_migrated(project)
-    sentences = timeline.compute_sentences(project)
+    sentences = []
+    for cf in chunk_files:
+        chunk_num = int(re.search(r"chunk_(\d+)", cf.stem).group(1))
+        alignment = json.loads(cf.read_text(encoding="utf-8"))
+        chunk_sentences = audio_fix.alignment_to_sentences(alignment)
+        words = audio_fix.characters_to_words(alignment)
 
+        for local_idx, s in enumerate(chunk_sentences):
+            sent_words = []
+            for w in words:
+                word_start = w["start"]
+                word_end = w["end"]
+                overlap_start = max(word_start, s["start_sec"])
+                overlap_end = min(word_end, s["end_sec"])
+                if overlap_end > overlap_start + 0.001:
+                    sent_words.append({
+                        "text": w["text"],
+                        "start_sec": round(overlap_start, 3),
+                        "end_sec": round(overlap_end, 3),
+                    })
+
+            versions = audio_fix.list_versions(project, chunk_num, local_idx)
+
+            sentences.append({
+                "index": len(sentences),
+                "text": s["text"],
+                "words": sent_words,
+                "start_sec": round(s["start_sec"], 3),
+                "end_sec": round(s["end_sec"], 3),
+                "chunk": chunk_num,
+                "local_index": local_idx,
+                "versions": versions.get("versions", []),
+                "active_version": versions.get("active"),
+                "applied_version": versions.get("applied"),
+                "version_durations": audio_fix.version_durations(project, chunk_num, local_idx),
+                "version_words": audio_fix.version_words(project, chunk_num, local_idx),
+            })
+
+    offsets = audio_fix._chunk_global_offsets(project)
     for s in sentences:
-        versions = audio_fix.list_versions(project, s["chunk"], s["local_index"])
-        s["versions"] = versions.get("versions", [])
-        s["active_version"] = versions.get("active")
-        s["applied_version"] = versions.get("applied")
-        s["version_durations"] = audio_fix.version_durations(project, s["chunk"], s["local_index"])
-        s["version_words"] = audio_fix.version_words(project, s["chunk"], s["local_index"])
+        offset = offsets.get(s["chunk"], 0)
+        s["start_sec"] = round(offset + s["start_sec"], 3)
+        s["end_sec"] = round(offset + s["end_sec"], 3)
+        for w in s["words"]:
+            w["start_sec"] = round(offset + w["start_sec"], 3)
+            w["end_sec"] = round(offset + w["end_sec"], 3)
 
     return sentences
 
@@ -82,19 +116,19 @@ class Handler(SimpleHTTPRequestHandler):
             m = re.match(r"/api/project/([^/]+)/select-version", self.path)
             if m:
                 return self._handle_select_version(m.group(1), body)
-            m = re.match(r"/api/project/([^/]+)/apply$", self.path)
+            m = re.match(r"/api/project/([^/]+)/apply-version", self.path)
+            if m:
+                return self._handle_apply_version(m.group(1), body)
+            m = re.match(r"/api/project/([^/]+)/apply", self.path)
             if m:
                 return self._handle_apply(m.group(1), body)
-            m = re.match(r"/api/project/([^/]+)/apply-all$", self.path)
-            if m:
-                return self._handle_apply_all(m.group(1))
-            m = re.match(r"/api/project/([^/]+)/rejoin$", self.path)
+            m = re.match(r"/api/project/([^/]+)/rejoin", self.path)
             if m:
                 return self._do_rejoin(m.group(1))
-            m = re.match(r"/api/project/([^/]+)/preview$", self.path)
+            m = re.match(r"/api/project/([^/]+)/preview", self.path)
             if m:
                 return self._handle_preview(m.group(1))
-            m = re.match(r"/api/project/([^/]+)/remap$", self.path)
+            m = re.match(r"/api/project/([^/]+)/remap", self.path)
             if m:
                 return self._do_remap(m.group(1))
 
@@ -183,6 +217,13 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception as e:
             return self._json({"error": str(e)}, 500)
 
+    def _handle_apply_version(self, project, body):
+        try:
+            result = audio_fix.apply_version(project, body["chunk"], body["sentence"], body["version"])
+            return self._json(result)
+        except Exception as e:
+            return self._json({"error": str(e)}, 500)
+
     def _handle_apply(self, project, body):
         try:
             chunk = body["chunk"]
@@ -191,38 +232,20 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception as e:
             return self._json({"error": str(e)}, 500)
 
-    def _handle_apply_all(self, project):
-        try:
-            result = audio_fix.apply_all(project)
-            return self._json(result)
-        except Exception as e:
-            return self._json({"error": str(e)}, 500)
-
     def _do_rejoin(self, project):
         try:
-            from core import timeline
-            result = timeline.rebuild(project)
-            return self._json(result)
+            from pipeline import tts
+            tts.rejoin(project)
+            return self._json({"status": "ok"})
         except Exception as e:
             return self._json({"status": "error", "message": str(e)}, 500)
 
     def _handle_preview(self, project):
         try:
-            from core import timeline
-            proj_path = config.project_dir(project)
-            # Nothing to preview if there are no pending (un-applied) versions.
-            pending = 0
-            for cf in sorted((proj_path / "_tts_chunks").glob("chunk_*.json")):
-                c_idx = int(re.search(r"chunk_(\d+)", cf.stem).group(1))
-                pending += len(timeline.pending_versions(project, c_idx))
-            if not pending:
-                return self._json({"preview": None, "pending": 0})
-            timeline.render(project, proj_path / "preview_audio.mp3")
-            return self._json({
-                "preview": "preview_audio.mp3",
-                "pending": pending,
-                "url": f"/api/project/{project}/preview-audio",
-            })
+            result = audio_fix.build_preview(project)
+            if result.get("preview"):
+                result["url"] = f"/api/project/{project}/preview-audio"
+            return self._json(result)
         except Exception as e:
             return self._json({"error": str(e)}, 500)
 

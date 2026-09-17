@@ -1,7 +1,5 @@
 # Fix: Preserve word boundaries in audio splice operations
 
-> **SUPERSEDED** — the splicing machinery (`_splice_alignment`, `_splice_word_alignment`, `apply_version`) was removed in the canonical-timeline redesign (`core/timeline.py`). Chunks are now immutable and edits are rendered as an edit list, so word-boundary splicing no longer exists. Keep for history only.
-
 ## Root Cause
 
 `_splice_alignment()` in `core/audio_fix.py:826-828` concatenates `pre_chars + new_chars + post_chars` without ensuring whitespace separation at splice boundaries. When ElevenLabs regenerated text lacks leading/trailing spaces that the original alignment had, sentence-ending punctuation (`।`) lands directly adjacent to the next sentence's first character, forming a single word in `characters_to_words()` — which breaks `alignment_to_sentences()` sentence-boundary detection.

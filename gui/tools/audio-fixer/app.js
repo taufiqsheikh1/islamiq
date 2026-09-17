@@ -5,9 +5,25 @@ let sentences = [];
 let isPlaying = false;
 let activeEditIdx = -1;
 
-// Preview state — the server renders preview_audio.mp3 once per pending set.
-let lastPreviewSig = null;
-let playVersionStamp = 0;   // bumped when the audio file changes (preview re-render / apply)
+// Playback state
+let timeline = null;        // splice layout (needsSwap/dur/adjStart/adjEnd/adjTotal)
+let snippetPlayer = null;   // version preview element
+
+// ── Web Audio timeline engine ──
+// Decodes the track + selected versions once, stitches them into ONE in-memory
+// buffer, and plays it with a single source node. Nothing is re-rendered to disk.
+const webAudioAvailable = !!(window.AudioContext || window.webkitAudioContext);
+let actx = null;            // shared AudioContext (created lazily)
+let mainBuf = null;         // decoded audio.mp3
+let verBufs = {};           // version buffer cache: "chunk:sent:ver" -> AudioBuffer
+let schedule = [];          // [{sIdx, buf, start, dur, tStart, tEnd}] on virtual timeline
+let scheduleTotal = 0;      // total virtual duration (seconds)
+let playBuf = null;         // combined virtual AudioBuffer (built from schedule)
+let playSignature = null;   // active/applied signature the current playBuf was built from
+let playSrc = null;         // the single playing AudioBufferSourceNode
+let srcStartCtxTime = 0;    // context time when playSrc began
+let srcStartOffset = 0;     // virtual position where playSrc began
+let virtualPos = 0;         // current virtual position (seconds)
 
 const audio = document.getElementById("audio-player");
 const scriptContent = document.getElementById("script-content");
@@ -79,8 +95,11 @@ async function loadData() {
     const data = await res.json();
     sentences = data.sentences || [];
     loadingEl.style.display = "none";
+    resetWebAudio();
     renderScript();
-    refreshAudio();
+    setupAudio();
+    recomputeTimeline();
+    preloadVersionBuffers();
     updateStats();
     applyButtonState();
     updateReadyStatus();
@@ -104,10 +123,12 @@ function createSentenceBlock(sent, sIdx) {
   block.className = "sentence-block";
   block.dataset.sIdx = sIdx;
 
+  // Apply state classes
   const hasVersions = (sent.versions || []).length > 0;
   if (hasVersions) block.classList.add("fixed");
   if (sent.editedText) block.classList.add("edited");
 
+  // Status dot
   if (hasVersions || sent.editedText) {
     const dot = document.createElement("span");
     dot.className = "status-dot";
@@ -136,6 +157,7 @@ function createSentenceBlock(sent, sIdx) {
 
   block.appendChild(textSpan);
 
+  // Hover actions
   const actions = document.createElement("div");
   actions.className = "sentence-actions";
 
@@ -160,6 +182,7 @@ function createSentenceBlock(sent, sIdx) {
   actions.appendChild(btnEdit);
   actions.appendChild(btnRegen);
 
+  // Version nav
   const versions = sent.versions || [];
   if (versions.length > 1) {
     actions.appendChild(createVersionNav(sIdx, versions, sent.active_version));
@@ -260,6 +283,7 @@ function finishInlineEdit(sIdx, newText) {
     block.classList.remove("edited");
   }
 
+  // Update status dot
   updateDot(sIdx, block);
 
   if (activeEditIdx === sIdx) activeEditIdx = -1;
@@ -292,7 +316,7 @@ function updateDot(sIdx, block) {
 
 async function regenerateSentence(sIdx) {
   const sent = sentences[sIdx];
-  if (!sent || sent.chunk === undefined || sent.local_index === undefined) {
+  if (!sent || !sent.chunk === undefined || sent.local_index === undefined) {
     showToast("Invalid sentence state", "error");
     return;
   }
@@ -303,6 +327,7 @@ async function regenerateSentence(sIdx) {
   const block = document.querySelector(".sentence-block[data-s-idx=\"" + sIdx + "\"]");
   const regenBtn = block ? block.querySelector(".regen-btn") : null;
 
+  // Show spinner
   if (block) block.classList.add("generating");
   if (regenBtn) regenBtn.classList.add("spinning");
   setStatus("Generating chunk " + sent.chunk + " sentence " + sent.local_index + "...", "");
@@ -369,15 +394,13 @@ async function cycleVersion(sIdx, direction) {
   }
 }
 
-// ── Version Audio Preview (single clip audition) ──
-
-let snippetPlayer = null;
+// ── Version Audio Preview ──
 
 function versionUrl(sent, version) {
   return "/api/project/" + encodeURIComponent(project) + "/version-audio/" + sent.chunk + "/" + sent.local_index + "/" + version;
 }
 
-function playSnippet(url) {
+function playSnippet(url, onEnd) {
   if (snippetPlayer) { snippetPlayer.pause(); snippetPlayer = null; }
   const sp = new Audio(url);
   snippetPlayer = sp;
@@ -386,6 +409,7 @@ function playSnippet(url) {
   sp.addEventListener("ended", () => {
     if (snippetPlayer !== sp) return;
     snippetPlayer = null;
+    if (onEnd) onEnd();
     refreshPlayState();
   });
   sp.play().catch(() => {});
@@ -400,187 +424,468 @@ function stopSnippet() {
 function playVersion(sIdx, version) {
   const sent = sentences[sIdx];
   if (!sent || !version) return;
-  if (!audio.paused) audio.pause();
-  playSnippet(versionUrl(sent, version));
+  if (actx && actx.state === "running") pausePlayback();
+  else if (!audio.paused) audio.pause();
+  playSnippet(versionUrl(sent, version), null);
 }
 
-// ── Playback (single audio element + server-rendered preview) ──
+// ── Web Audio Engine ──
 
-function hasPendingChanges() {
-  for (const s of sentences) {
-    const active = s.active_version;
-    const applied = s.applied_version || "v0";
-    if (active && active !== "v0" && active !== applied) return true;
+function usingWebAudio() {
+  return !!(actx && mainBuf);
+}
+
+function getTotal() {
+  if (schedule.length) return scheduleTotal;
+  return audio.duration || 0;
+}
+
+function currentVirtualPos() {
+  if (usingWebAudio() && actx.state === "running" && playSrc) {
+    return actx.currentTime - srcStartCtxTime + srcStartOffset;
   }
-  return false;
+  if (usingWebAudio()) return virtualPos;
+  return audio.currentTime;
 }
 
-function pendingSignature() {
-  const parts = [];
-  for (const s of sentences) {
-    const active = s.active_version;
-    const applied = s.applied_version || "v0";
-    if (active && active !== "v0" && active !== applied) {
-      parts.push(s.chunk + ":" + s.local_index + ":" + active);
+async function ensureActx() {
+  if (actx) return actx;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  actx = new AC();
+  return actx;
+}
+
+async function ensureMainBuffer() {
+  if (mainBuf) return mainBuf;
+  await ensureActx();
+  if (!actx) return null;
+  const res = await fetch("/api/project/" + encodeURIComponent(project) + "/audio?ts=" + Date.now());
+  if (!res.ok) throw new Error("audio fetch failed: " + res.status);
+  const arr = await res.arrayBuffer();
+  mainBuf = await actx.decodeAudioData(arr);
+  return mainBuf;
+}
+
+function verKey(sent, version) {
+  return sent.chunk + ":" + sent.local_index + ":" + version;
+}
+
+async function getVersionBuffer(sent, version) {
+  const k = verKey(sent, version);
+  if (verBufs[k]) return verBufs[k];
+  await ensureActx();
+  if (!actx) return null;
+  const res = await fetch(versionUrl(sent, version));
+  if (!res.ok) throw new Error("version fetch failed: " + res.status);
+  const arr = await res.arrayBuffer();
+  const buf = await actx.decodeAudioData(arr);
+  verBufs[k] = buf;
+  return buf;
+}
+
+// Decode selected-but-not-applied versions in the background so first play is instant.
+function preloadVersionBuffers() {
+  if (!webAudioAvailable || !timeline) return;
+  ensureActx().then(() => {
+    const todo = [];
+    for (let i = 0; i < sentences.length; i++) {
+      const s = sentences[i];
+      if (timeline.needsSwap[i] && s.active_version) todo.push(s);
+    }
+    return Promise.all(todo.map(s => getVersionBuffer(s, s.active_version)));
+  }).catch(() => {});
+}
+
+function resetWebAudio() {
+  stopSources();
+  if (actx && actx.state !== "closed") actx.suspend();
+  mainBuf = null;
+  verBufs = {};
+  schedule = [];
+  scheduleTotal = 0;
+  playBuf = null;
+  playSignature = null;
+  virtualPos = 0;
+}
+
+function stopSources() {
+  if (playSrc) {
+    try { playSrc.stop(); } catch (e) {}
+    try { playSrc.disconnect(); } catch (e) {}
+    playSrc = null;
+  }
+}
+
+function buildSchedule() {
+  schedule = [];
+  let shift = 0;
+  for (let i = 0; i < sentences.length; i++) {
+    const s = sentences[i];
+    const D = Math.max(0.001, s.end_sec - s.start_sec);
+    const seg = { sIdx: i };
+    if (timeline.needsSwap[i] && s.active_version && verBufs[verKey(s, s.active_version)]) {
+      const V = timeline.dur[i] || D;
+      seg.buf = verBufs[verKey(s, s.active_version)];
+      seg.start = 0;
+      seg.dur = V;
+    } else {
+      seg.buf = mainBuf;
+      seg.start = s.start_sec;
+      seg.dur = D;
+    }
+    // Segments live on the FILE timeline (gaps preserved), shifted only by swaps.
+    seg.tStart = s.start_sec + shift;
+    seg.tEnd = seg.tStart + seg.dur;
+    schedule.push(seg);
+    if (timeline.needsSwap[i]) {
+      const nextStart = (i + 1 < sentences.length) ? sentences[i + 1].start_sec : s.end_sec;
+      const slot = Math.max(D, nextStart - s.start_sec);
+      shift += seg.dur - slot;
     }
   }
-  return parts.sort().join("|");
+  scheduleTotal = (mainBuf.duration || audio.duration || 0) + shift;
 }
 
-async function ensurePlaybackUrl() {
-  const sig = pendingSignature();
-  const base = "/api/project/" + encodeURIComponent(project);
-  if (!sig) return base + "/audio?v=" + playVersionStamp;
+// Signature describing what the current combined buffer should contain.
+function playSignatureString() {
+  let sig = "";
+  for (let i = 0; i < sentences.length; i++) {
+    const s = sentences[i];
+    if (timeline.needsSwap[i] && s.active_version) {
+      sig += s.chunk + ":" + s.local_index + ":" + s.active_version + ";";
+    }
+  }
+  return sig + "|" + Object.keys(verBufs).sort().join(",");
+}
 
-  if (sig !== lastPreviewSig) {
-    setStatus("Rendering preview...", "");
-    try {
-      const res = await fetch(base + "/preview", { method: "POST" });
-      const result = await res.json();
-      if (result.error) throw new Error(result.error);
-      if (result.preview) {
-        lastPreviewSig = sig;
-        playVersionStamp++;
-        return base + "/preview-audio?v=" + playVersionStamp;
+// Decode everything once and stitch it into a single in-memory AudioBuffer.
+async function ensurePlayBuf() {
+  await ensureMainBuffer();
+  if (!actx || !mainBuf) throw new Error("audio decode failed");
+  await preloadVersionBuffers();
+  buildSchedule();
+  const sig = playSignatureString();
+  if (playBuf && playSignature === sig && playBuf.length === Math.max(1, Math.ceil(scheduleTotal * mainBuf.sampleRate))) {
+    return playBuf;
+  }
+  const sr = mainBuf.sampleRate;
+  const totalFrames = Math.max(1, Math.ceil(scheduleTotal * sr));
+  const combined = actx.createBuffer(mainBuf.numberOfChannels, totalFrames, sr);
+  const fileEnd = Math.round(mainBuf.duration * sr);
+  for (let ch = 0; ch < combined.numberOfChannels; ch++) {
+    const target = combined.getChannelData(ch);
+    const fileData = mainBuf.getChannelData(ch);
+    let fileFrame = 0;   // next unconsumed frame of the original file
+    let outFrame = 0;    // next frame in the combined buffer
+    for (const seg of schedule) {
+      const s = sentences[seg.sIdx];
+      // Preserve the original audio between the previous sentence and this one.
+      const gapStart = fileFrame;
+      const gapEnd = Math.min(Math.round(s.start_sec * sr), fileEnd);
+      if (gapEnd > gapStart) {
+        let n = Math.min(gapEnd - gapStart, totalFrames - outFrame);
+        if (n > 0) target.set(fileData.subarray(gapStart, gapStart + n), outFrame);
+        outFrame += n;
       }
-    } catch (err) {
-      showToast("Preview render failed: " + err.message, "error");
-      setStatus("Preview render failed", "error");
-      return base + "/audio?v=" + playVersionStamp;
+      // Place this sentence at its (shifted) file position.
+      outFrame = Math.round(seg.tStart * sr);
+      const src = seg.buf.getChannelData(Math.min(ch, seg.buf.numberOfChannels - 1));
+      const offsetFrame = Math.round(seg.start * sr);
+      let n = Math.max(0, Math.min(Math.round(seg.dur * sr), src.length - offsetFrame));
+      n = Math.min(n, totalFrames - outFrame);
+      if (n > 0) target.set(src.subarray(offsetFrame, offsetFrame + n), outFrame);
+      outFrame += Math.round(seg.dur * sr);
+      // A version clip replaces the WHOLE slot (start -> next sentence's start),
+      // so skip the rest of the slot in the original file — its tail/pause is
+      // already covered by the clip. Otherwise resume right after this sentence.
+      if (seg.buf !== mainBuf) {
+        const nextStart = (seg.sIdx + 1 < sentences.length)
+          ? sentences[seg.sIdx + 1].start_sec
+          : mainBuf.duration;
+        fileFrame = Math.round(nextStart * sr);
+      } else {
+        fileFrame = Math.round(s.end_sec * sr);
+      }
+    }
+    // Preserve whatever comes after the last sentence.
+    const tailStart = Math.min(fileFrame, fileEnd);
+    if (fileEnd > tailStart && outFrame < totalFrames) {
+      const n = Math.min(fileEnd - tailStart, totalFrames - outFrame);
+      target.set(fileData.subarray(tailStart, tailStart + n), outFrame);
     }
   }
-  return base + "/preview-audio?v=" + playVersionStamp;
+  playBuf = combined;
+  playSignature = sig;
+  return playBuf;
 }
 
-function loadIfNeeded(url) {
-  if (audio.dataset.playUrl === url) return;
-  audio.dataset.playUrl = url;
-  audio.src = url;
-  audio.load();
+function startPlayback() {
+  const head = 0.03;
+  const base = actx.currentTime + head;
+  const src = actx.createBufferSource();
+  src.buffer = playBuf;
+  src.connect(actx.destination);
+  src.start(base, Math.max(0, virtualPos));
+  playSrc = src;
+  srcStartCtxTime = base;
+  srcStartOffset = virtualPos;
+}
+
+function pausePlayback() {
+  if (!actx) return;
+  if (actx.state === "running" && playSrc) virtualPos = currentVirtualPos();
+  stopSources();
+  actx.suspend();
+  refreshPlayState();
 }
 
 async function playFromCurrent() {
   try {
-    const url = await ensurePlaybackUrl();
-    loadIfNeeded(url);
-    if (audio.paused) await audio.play();
-  } catch (err) {
-    showToast("Playback failed: " + err.message, "error");
+    await ensurePlayBuf();
+  } catch (e) {
+    playBuf = null;
   }
+  if (!usingWebAudio()) {
+    // Web Audio unavailable/failed -> fall back to the plain audio element.
+    if (audio.src) {
+      audio.currentTime = virtualPos;
+      audio.play().catch(() => {});
+    }
+    refreshPlayState();
+    return;
+  }
+  stopSources();
+  startPlayback();
+  if (actx.state === "suspended") await actx.resume();
   refreshPlayState();
 }
 
-function togglePlay() {
-  stopSnippet();
-  if (audio.paused) {
-    playFromCurrent();
-  } else {
-    audio.pause();
+async function togglePlay() {
+  const pos = currentVirtualPos();
+  const total = getTotal();
+  if (usingWebAudio() && actx.state === "running" && pos < total - 0.01) {
+    pausePlayback();
+    return;
+  }
+  if (pos >= total - 0.01) virtualPos = 0;
+  await playFromCurrent();
+}
+
+function seekTo(vt) {
+  if (usingWebAudio()) {
+    virtualPos = Math.max(0, Math.min(getTotal(), vt));
+    if (actx.state === "running") {
+      stopSources();
+      startPlayback();
+    }
+  } else if (audio.duration) {
+    audio.currentTime = vt;
   }
 }
 
-function seekTo(t) {
-  if (!audio.duration) return;
-  audio.currentTime = Math.max(0, Math.min(audio.duration, t));
-}
+// ── Splice Timeline ──
 
-async function seekAudio(sIdx, wIdx) {
-  const sent = sentences[sIdx];
-  if (!sent) return;
-  const word = sent.words[wIdx];
-  stopSnippet();
-  try {
-    const url = await ensurePlaybackUrl();
-    loadIfNeeded(url);
-    seekTo(word ? word.start_sec : sent.start_sec);
-    if (audio.paused) await audio.play();
-  } catch (err) {
-    showToast("Playback failed: " + err.message, "error");
+function recomputeTimeline() {
+  timeline = { needsSwap: [], dur: [], baseShift: [], adjStart: [], adjEnd: [], adjTotal: 0 };
+  let shift = 0;
+  for (let i = 0; i < sentences.length; i++) {
+    const s = sentences[i];
+    const D = Math.max(0.001, s.end_sec - s.start_sec);
+    const active = s.active_version;
+    const applied = s.applied_version || "v0";
+    const hasActive = active && (s.versions || []).indexOf(active) !== -1;
+    const needsSwap = hasActive && active !== applied;
+    timeline.needsSwap[i] = needsSwap;
+    const V = needsSwap && s.version_durations && s.version_durations[active]
+      ? Math.max(0.001, s.version_durations[active])
+      : D;
+    timeline.dur[i] = needsSwap ? V : D;
+    timeline.baseShift[i] = shift;
+    timeline.adjStart[i] = s.start_sec + shift;
+    timeline.adjEnd[i] = timeline.adjStart[i] + timeline.dur[i];
+    if (needsSwap) {
+      const nextStart = (i + 1 < sentences.length) ? sentences[i + 1].start_sec : s.end_sec;
+      const slot = Math.max(D, nextStart - s.start_sec);
+      shift += V - slot;
+    }
   }
+  timeline.baseShift[sentences.length] = shift;
+  timeline.adjTotal = (audio.duration || 0) + shift;
 }
 
-document.getElementById("play-btn").addEventListener("click", togglePlay);
+// Virtual (playback) time -> { sentence index, file-equivalent time } for word highlight
+function getFilePosition(vt) {
+  if (!timeline || !sentences.length) return null;
+  let i = 0;
+  for (; i < sentences.length; i++) {
+    if (vt < timeline.adjEnd[i]) break;
+  }
+  if (i >= sentences.length) i = sentences.length - 1;
+  const s = sentences[i];
+  const D = Math.max(0.001, s.end_sec - s.start_sec);
+  const V = timeline.dur[i] || D;
+  const within = Math.max(0, Math.min(V, vt - timeline.adjStart[i]));
+  if (timeline.needsSwap[i]) {
+    // Audio here is the version clip itself; position is inside the version clip.
+    return { sIdx: i, fileT: s.start_sec, versionLocal: within };
+  }
+  const fileT = s.start_sec + within;
+  return { sIdx: i, fileT };
+}
+
+// File time inside a sentence -> virtual (playback) time
+function getVirtualForFile(sIdx, fileT) {
+  const s = sentences[sIdx];
+  if (!timeline) return fileT;
+  if (timeline.needsSwap[sIdx]) {
+    const D = Math.max(0.001, s.end_sec - s.start_sec);
+    const V = timeline.dur[sIdx] || D;
+    const frac = Math.max(0, Math.min(1, (fileT - s.start_sec) / D));
+    return timeline.adjStart[sIdx] + frac * V;
+  }
+  return timeline.adjStart[sIdx] + (fileT - s.start_sec);
+}
+
+// ── Audio Player ──
 
 function refreshPlayState() {
-  const playing = !audio.paused || (!!snippetPlayer && !snippetPlayer.paused);
+  let playing;
+  if (usingWebAudio()) {
+    const total = getTotal();
+    const pos = currentVirtualPos();
+    playing = actx.state === "running" && pos < total - 0.01;
+  } else {
+    playing = !audio.paused || (!!snippetPlayer && !snippetPlayer.paused);
+  }
   if (playing !== isPlaying) {
     isPlaying = playing;
     updatePlayButton();
   }
 }
 
-function updatePlayButton() {
-  document.getElementById("play-btn").innerHTML = isPlaying ? ICONS.pause : ICONS.play;
-}
-
-// ── Progress + Word Highlighter ──
-
-let lastHighlight = null;
-
-function highlightAt(t) {
-  let target = null;
-  for (const s of sentences) {
-    if (t >= s.start_sec && t < s.end_sec) { target = s; break; }
-  }
-  let found = null;
-  if (target) {
-    for (let wIdx = 0; wIdx < target.words.length; wIdx++) {
-      const w = target.words[wIdx];
-      if (t >= w.start_sec && t < w.end_sec) {
-        found = ".word[data-s-idx=\"" + target.index + "\"][data-w-idx=\"" + wIdx + "\"]";
-        break;
-      }
-    }
-  }
-  if (found !== lastHighlight) {
-    if (lastHighlight) {
-      const prev = document.querySelector(lastHighlight);
-      if (prev) prev.classList.remove("active");
-    }
-    if (found) {
-      const el = document.querySelector(found);
-      if (el) el.classList.add("active");
-    }
-    lastHighlight = found;
-  }
-}
-
 function setupAudio() {
+  audio.src = "/api/project/" + encodeURIComponent(project) + "/audio?ts=" + Date.now();
   audio.addEventListener("play", refreshPlayState);
   audio.addEventListener("pause", refreshPlayState);
   audio.addEventListener("ended", () => {
     stopSnippet();
     refreshPlayState();
   });
+  audio.addEventListener("loadedmetadata", () => {
+    recomputeTimeline();
+  });
+  audio.addEventListener("timeupdate", refreshPlayState);
 
   document.getElementById("progress-track").addEventListener("click", (e) => {
-    if (!audio.duration) return;
+    const total = getTotal();
+    if (!total) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    seekTo(frac * audio.duration);
+    seekTo(frac * total);
   });
-
-  (function monitor() {
-    if (audio.duration) {
-      const t = audio.currentTime;
-      const pct = (t / audio.duration) * 100;
-      document.getElementById("progress-fill").style.width = Math.max(0, Math.min(100, pct)) + "%";
-      document.getElementById("time-display").textContent =
-        formatTime(t) + " / " + formatTime(audio.duration);
-      if (!audio.paused) highlightAt(t);
-    }
-    requestAnimationFrame(monitor);
-  })();
-}
-
-function refreshAudio() {
-  stopSnippet();
-  lastPreviewSig = null;
-  playVersionStamp++;
-  audio.dataset.playUrl = "/api/project/" + encodeURIComponent(project) + "/audio?v=" + playVersionStamp;
-  audio.src = audio.dataset.playUrl;
   audio.load();
 }
+
+async function seekAudio(sIdx, wIdx) {
+  const sent = sentences[sIdx];
+  if (!sent) return;
+  const word = sent.words[wIdx];
+  const fileT = word ? word.start_sec : sent.start_sec;
+  const vt = getVirtualForFile(sIdx, fileT);
+  stopSnippet();
+  seekTo(vt);
+  if (webAudioAvailable) {
+    if (!(actx && actx.state === "running")) await playFromCurrent();
+  } else if (audio.paused) {
+    audio.play().catch(() => {});
+  }
+}
+
+document.getElementById("play-btn").addEventListener("click", async () => {
+  if (!audio.src) return;
+  stopSnippet();
+  if (webAudioAvailable) {
+    await togglePlay();
+  } else if (audio.paused) {
+    audio.play().catch(() => {});
+  } else {
+    audio.pause();
+  }
+});
+
+function updatePlayButton() {
+  document.getElementById("play-btn").innerHTML = isPlaying ? ICONS.pause : ICONS.play;
+}
+
+// ── Word Highlighter + Progress ──
+
+(function startPlaybackMonitor() {
+  let lastActive = null;
+
+  function tick() {
+    const total = getTotal();
+    if (total) {
+      const vt = currentVirtualPos();
+
+      const pct = (vt / total) * 100;
+      document.getElementById("progress-fill").style.width = Math.max(0, Math.min(100, pct)) + "%";
+      document.getElementById("time-display").textContent =
+        formatTime(vt) + " / " + formatTime(total);
+
+      const playing = usingWebAudio()
+        ? (actx.state === "running" && vt < total - 0.01)
+        : (!audio.paused || (!!snippetPlayer && !snippetPlayer.paused));
+      let found = null;
+      if (playing) {
+        const pos = getFilePosition(vt);
+        if (pos) {
+          const sent = sentences[pos.sIdx];
+          const active = sent.active_version;
+          const vw = (active && sent.version_words && sent.version_words[active]) || null;
+          let t, list;
+          if (timeline.needsSwap[pos.sIdx] && vw) {
+            // Previewing a swap: the audio is the version clip; match its own words.
+            t = pos.versionLocal;
+            list = vw;
+          } else if (vw && active !== "v0") {
+            // Version already baked into the file; its words are clip-time (0-based).
+            t = pos.fileT - sent.start_sec;
+            list = vw;
+          } else {
+            t = pos.fileT;
+            list = sent.words;
+          }
+          for (let wIdx = 0; wIdx < list.length; wIdx++) {
+            const w = list[wIdx];
+            if (t >= w.start_sec && t < w.end_sec) {
+              const domIdx = (list === sent.words || list.length === sent.words.length)
+                ? wIdx
+                : sent.words.findIndex(ow => ow.text === w.text);
+              if (domIdx >= 0) {
+                found = ".word[data-s-idx=\"" + pos.sIdx + "\"][data-w-idx=\"" + domIdx + "\"]";
+              }
+              break;
+            }
+          }
+        }
+      }
+      if (found !== lastActive) {
+        if (lastActive) {
+          const prev = document.querySelector(lastActive);
+          if (prev) prev.classList.remove("active");
+        }
+        if (found) {
+          const el = document.querySelector(found);
+          if (el) el.classList.add("active");
+        }
+        lastActive = found;
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
 
 // ── Reload ──
 
@@ -593,6 +898,8 @@ async function reloadData() {
     if (!res.ok) throw new Error("Server returned " + res.status);
     const data = await res.json();
     sentences = data.sentences || [];
+    recomputeTimeline();
+    preloadVersionBuffers();
     renderScript();
     updateStats();
     applyButtonState();
@@ -603,7 +910,16 @@ async function reloadData() {
   }
 }
 
-// ── Apply ──
+// ── Apply (bulk-apply all saved versions) ──
+
+function hasPendingChanges() {
+  for (const s of sentences) {
+    const active = s.active_version;
+    const applied = s.applied_version || "v0";
+    if (active && active !== "v0" && active !== applied) return true;
+  }
+  return false;
+}
 
 function applyButtonState() {
   const btn = document.getElementById("btn-apply");
@@ -651,8 +967,11 @@ async function handleApply() {
     const rj = await fetch("/api/project/" + encodeURIComponent(project) + "/rejoin", { method: "POST" });
     const rjResult = await rj.json();
     if (rjResult.status === "error") throw new Error(rjResult.message);
+    const rm = await fetch("/api/project/" + encodeURIComponent(project) + "/remap", { method: "POST" });
+    const rmResult = await rm.json();
+    if (rmResult.status === "error") throw new Error(rmResult.message);
     refreshAudio();
-    showToast("Apply complete — audio, subtitles and map rebuilt", "success");
+    showToast("Apply complete", "success");
     setStatus("Apply complete", "success");
     await reloadData();
   } catch (err) {
@@ -666,6 +985,22 @@ async function handleApply() {
 }
 
 document.getElementById("btn-apply").addEventListener("click", handleApply);
+
+// Refresh the fallback audio element + drop stale decoded buffers.
+function refreshAudio() {
+  audio.src = "/api/project/" + encodeURIComponent(project) + "/audio?ts=" + Date.now();
+  audio.load();
+  mainBuf = null;
+  verBufs = {};
+  schedule = [];
+  scheduleTotal = 0;
+  playBuf = null;
+  playSignature = null;
+  virtualPos = 0;
+  stopSources();
+  if (actx && actx.state === "running") actx.suspend();
+  recomputeTimeline();
+}
 
 // ── Helpers ──
 
@@ -693,4 +1028,3 @@ function updateStats() {
 }
 
 loadProjects();
-setupAudio();
