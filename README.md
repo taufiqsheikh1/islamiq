@@ -2,6 +2,15 @@
 
 AI-directed video production pipeline for Bengali Islamic educational content (Quran-only perspective).
 
+## Stable version
+
+`main` at (and after) `bbe9d97` is the verified-stable audio pipeline — the exact code that built `doya`, `noor`/`noor-fresh`, and `shifa`:
+- `core/audio_join.py` — PCM-exact chunk joining (exact sample-count gaps, single encode)
+- `core/splice.py` + `core/audio_fix.py` — slot-based sentence replacement (measured durations, single encode)
+- `pipeline/tts.py`, `gui/server.py`, `gui/tools/audio-fixer/` — splice-era join/fix flow
+
+Do not swap the join or splice engine (e.g. MP3 stream-copy concatenation): it disagrees with caption math and breaks audio/caption sync. See the `STABLE` banners in the file headers.
+
 ## How to use
 
 The AI director (embedded in `AGENTS.md`) plans every video. See [`AGENTS.md`](./AGENTS.md) for the complete workflow.

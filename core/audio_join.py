@@ -6,6 +6,11 @@ has been sent through ElevenLabs separately. Every downstream stage (planner, et
 expects a single audio.mp3 + script.srt with one continuous timeline, so this is the
 glue that makes the chunking invisible past the tts step.
 
+STABLE — verified working join (built doya / noor / shifa, commit bbe9d97).
+Do NOT replace the PCM gap path with MP3 stream-copy concatenation:
+glued MP3 frames disagree with caption math and mix channel modes,
+which breaks sync and stops browser playback.
+
 Gap support
 -----------
 ElevenLabs v3 TTS clips start and end exactly at the audio boundary — no natural room

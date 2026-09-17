@@ -81,6 +81,10 @@ islamiq/
 | `scripts/launch_studio.ps1` | Open Remotion Studio preview in an external terminal |
 | `scripts/launch_render.ps1` | Render SOP: clean temp dirs + launch render in an external terminal |
 
+## Stable audio subsystem (do not redesign)
+
+The audio pipeline is pinned at its verified-stable state (commit `bbe9d97`, built `doya`/`noor`/`shifa`): PCM-exact chunk gaps, slot-based sentence splicing, timestamps from measured audio. Never swap the join/splice engine or reintroduce MP3 stream-copy concatenation — see the `STABLE` banners in `core/audio_join.py` and `core/splice.py`. Fixer bulk workflow is `save` → `apply`, never repeated `fix`.
+
 ## TTS Safety Rules (READ BEFORE TOUCHING _tts_chunks/)
 
 **TTS credits are expensive. Deleting chunks is irreversible.** Follow these rules strictly:

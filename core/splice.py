@@ -29,6 +29,10 @@ Rebuilds a chunk cleanly from a ground-truth baseline:
 The result is deterministic and idempotent: the rebuilt chunk JSON and the
 rebuilt chunk MP3 are both produced from the same list of clips and the same
 measured durations, so they cannot drift apart.
+
+STABLE — verified working sync engine (built doya / noor / shifa,
+commit bbe9d97). Keep the slot-rebuild + single-encode discipline:
+no per-clip re-encode, timestamps from measured audio only.
 """
 from __future__ import annotations
 import json
