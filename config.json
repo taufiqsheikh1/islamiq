@@ -21,11 +21,14 @@
   "image_gen": {
     "provider": "pollinations",
     "huggingface_model": "black-forest-labs/FLUX.1-schnell",
+    "huggingface_provider": "fal-ai",
+    "huggingface_width": 1024,
+    "huggingface_height": 576,
     "mode": "manual",
-    "pollinations_model": "flux",
+    "pollinations_model": "sana",
     "model_id": "gemini-2.5-flash-image",
     "timeout": 120,
-    "retries": 2
+    "retries": 3
   },
   "render": {
     "crf": 20,

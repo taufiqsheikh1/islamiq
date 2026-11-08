@@ -60,7 +60,7 @@ def generate(prompt: str, out_path: Path, aspect_ratio: str | None = None,
     if provider == "placeholder":
         return generate_placeholder(prompt, out_path)
     elif provider == "huggingface":
-        return _generate_huggingface(prompt, out_path, cfg, aspect_ratio)
+        return _generate_huggingface(prompt, out_path, cfg, aspect_ratio, seed)
     elif provider == "pollinations":
         return _generate_pollinations(prompt, out_path, cfg, aspect_ratio, seed)
     elif provider == "nano_banana":
@@ -103,47 +103,56 @@ def _generate_pollinations(prompt: str, out_path: Path, cfg: dict,
         "height": dims["h"],
         "model": model,
         "nologo": "true",
-        "enhance": "true",
-        "safe": "true",
         "seed": str(image_seed),
     }
 
-    for attempt in range(cfg.get("retries", 3)):
+    for attempt in range(cfg.get("pollinations_retries", 4)):
         try:
             r = requests.get(url, params=params, headers=_POLLINATIONS_HEADERS,
                              timeout=timeout)
             if r.status_code == 200 and r.headers.get("Content-Type", "").startswith("image"):
                 out_path.write_bytes(r.content)
                 return True
-            elif r.status_code == 429:
-                wait = _POLLINATIONS_WAIT_SEC * (attempt + 1)
-                print(f"  ⚠ Pollinations rate limited, waiting {wait}s "
+            elif r.status_code in (402, 429):
+                # Anonymous tier: 1 image / 45 s per IP (FREE_LIMIT). Wait it out.
+                wait = 46 if r.status_code == 402 else _POLLINATIONS_WAIT_SEC * (attempt + 1)
+                print(f"  [warn] Pollinations rate limited, waiting {wait}s "
                       f"(attempt {attempt + 1})...")
                 time.sleep(wait)
+            elif r.status_code == 404:
+                # Transient upstream 404s happen on the legacy endpoint; retry.
+                print(f"  [warn] Pollinations 404 (attempt {attempt + 1}), retrying...")
+                time.sleep(10)
             else:
                 detail = r.text[:150] if not r.headers.get("Content-Type", "").startswith("image") else "[image error]"
-                print(f"  ⚠ Pollinations {r.status_code}: {detail}")
+                print(f"  [warn] Pollinations {r.status_code}: {detail}")
                 break
         except Exception as e:
-            print(f"  ⚠ Pollinations request error: {type(e).__name__}")
+            print(f"  [warn] Pollinations request error: {type(e).__name__}")
             time.sleep(3 * (attempt + 1))
 
     return False
 
 
 def _aspect_to_dims(aspect_ratio: str | None, cfg: dict) -> dict:
-    """Map an aspect-ratio string to pixel dimensions, defaulting to config resolution."""
+    """Map an aspect-ratio string to pixel dimensions within Pollinations'
+    legacy 768x768 (589,824 px) free-tier area cap."""
+    max_area = 768 * 768
     res = load()["resolution"]
     base_w, base_h = res["width"], res["height"]
     if aspect_ratio:
         try:
             aw, ah = aspect_ratio.split(":")
             aw, ah = int(aw), int(ah)
-            base_w = 1280 if aw / ah >= 1 else 768
-            base_h = int(base_w * ah / aw)
         except Exception:
-            pass
-    return {"w": base_w, "h": base_h}
+            aw = ah = 0
+        if aw and ah:
+            w = int(((max_area * aw) / ah) ** 0.5)
+            h = int((w * ah) / aw)
+            return {"w": w - (w % 8), "h": h - (h % 8)}
+    scale = (max_area / float(base_w * base_h)) ** 0.5
+    return {"w": int(base_w * scale) - (int(base_w * scale) % 8),
+            "h": int(base_h * scale) - (int(base_h * scale) % 8)}
 
 
 # ── placeholder ────────────────────────────────────────────────────────────
@@ -158,7 +167,7 @@ def generate_placeholder(prompt: str, out_path: Path) -> bool:
         img.save(out_path, "PNG")
         return True
     except Exception as e:
-        print(f"  ⚠ Placeholder image failed: {e}")
+        print(f"  [warn] Placeholder image failed: {e}")
         return False
 
 
@@ -195,13 +204,13 @@ def _generate_nano_banana(prompt: str, out_path: Path, cfg: dict,
                     img_bytes = base64.b64decode(inline["data"])
                     out_path.write_bytes(img_bytes)
                     return True
-            print(f"  ⚠ Response had no image data")
+            print(f"  [warn] Response had no image data")
         elif r.status_code == 429:
-            print(f"  ⚠ Rate limited / billing not enabled (429)")
+            print(f"  [warn] Rate limited / billing not enabled (429)")
         else:
-            print(f"  ⚠ API {r.status_code}: {r.text[:200]}")
+            print(f"  [warn] API {r.status_code}: {r.text[:200]}")
     except Exception as e:
-        print(f"  ⚠ Request error: {type(e).__name__}")
+        print(f"  [warn] Request error: {type(e).__name__}")
 
     return False
 
@@ -209,55 +218,49 @@ def _generate_nano_banana(prompt: str, out_path: Path, cfg: dict,
 # ── huggingface (free tier, FLUX.1-schnell / dev) ──────────────────────────
 
 def _generate_huggingface(prompt: str, out_path: Path, cfg: dict,
-                           aspect_ratio: str | None) -> bool:
-    """Generate via HuggingFace Inference API — generous free tier.
+                           aspect_ratio: str | None,
+                           seed: int | None = None) -> bool:
+    """Generate via HuggingFace Inference Providers (FLUX.1-schnell).
 
-    Uses black-forest-labs/FLUX.1-schnell (4-step, fast, free) by default.
-    FLUX.1-dev is 28-step, slower but higher quality.
-    Endpoint: POST https://api-inference.huggingface.co/models/{model_id}
-    Auth: Bearer <HF_TOKEN>
+    Uses the official `huggingface_hub` client so provider routing and auth are
+    handled by the library. Billed against the free monthly inference credit.
     """
+    from huggingface_hub import InferenceClient
+
     model_id = cfg.get("huggingface_model", "black-forest-labs/FLUX.1-schnell")
-    timeout = cfg.get("timeout", 120)
-    retries = cfg.get("retries", 2)
+    primary = cfg.get("huggingface_provider", "fal-ai")
+    providers = [primary] + [p for p in ("nscale", "wavespeed") if p != primary]
+    timeout = float(cfg.get("timeout", 120))
+    retries = max(int(cfg.get("retries", 2)), len(providers))
+    width = int(cfg.get("huggingface_width", 1024))
+    height = int(cfg.get("huggingface_height", 576))
+    steps = cfg.get("huggingface_steps")
+    if steps is None:
+        steps = 4 if "schnell" in model_id.lower() else 28
 
     full_prompt = build_full_prompt(prompt, aspect_ratio, provider="huggingface")
-    res = load()["resolution"]
-    payload = {
-        "inputs": full_prompt,
-        "parameters": {
-            "width": res["width"],
-            "height": res["height"],
-            "num_inference_steps": 4 if "schnell" in model_id else 28,
-        },
-    }
-
-    headers = {"Authorization": f"Bearer {get_api_key('huggingface_api_key')}"}
-    url = f"https://api-inference.huggingface.co/models/{model_id}"
+    token = get_api_key("huggingface_api_key")
 
     for attempt in range(1, retries + 1):
+        provider = providers[(attempt - 1) % len(providers)]
         try:
-            r = requests.post(url, headers=headers, json=payload, timeout=timeout)
-            if r.status_code == 200:
-                out_path.write_bytes(r.content)
-                return True
-            elif r.status_code == 503:
-                wait = min(int(r.headers.get("x-estimated-time", 30)), 60)
-                print(f"  ⏳ HF model warming up, waiting {wait}s "
-                      f"(attempt {attempt}/{retries})...")
-                time.sleep(wait)
-            elif r.status_code == 429:
-                print(f"  ⚠ HF rate limit (attempt {attempt}/{retries})")
-                time.sleep(10 * attempt)
-            else:
-                msg = r.text[:200]
-                print(f"  ⚠ HF {r.status_code}: {msg}")
-                break
-        except requests.Timeout:
-            print(f"  ⚠ HF timeout (attempt {attempt}/{retries})")
-            time.sleep(5)
+            client = InferenceClient(provider=provider, model=model_id,
+                                     token=token, timeout=timeout)
+            image = client.text_to_image(
+                full_prompt, width=width, height=height,
+                num_inference_steps=steps,
+                seed=None if seed is None else int(seed) % (2**31),
+            )
+            if image.mode != "RGB":
+                image = image.convert("RGB")
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            image.save(out_path, "PNG")
+            return True
         except Exception as e:
-            print(f"  ⚠ HF request error: {type(e).__name__}")
-            break
+            msg = str(e).replace("\n", " ")[:180]
+            print(f"  [warn] HF/{provider} error (attempt {attempt}/{retries}): "
+                  f"{type(e).__name__}: {msg}")
+            if attempt < retries:
+                time.sleep(3 * attempt)
 
     return False

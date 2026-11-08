@@ -4,6 +4,7 @@ Input:  projects/<name>/production_plan.json
 Output: projects/<name>/assets/scene_<id>_base.png
 """
 from __future__ import annotations
+import random
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -27,13 +28,16 @@ def _generate_one(scene_id: int, concept: str, out_path: Path,
 
     # Skip if file already exists (shared image from another branch)
     if out_path.exists() and not force:
-        print(f"  [skip] Image {scene_id} exists — shared, reusing")
+        print(f"  [skip] Image {scene_id} exists - shared, reusing")
         return scene_id, True
 
     for attempt in range(1, retries + 1):
         # Vary seed per attempt so re-runs of an identical prompt differ.
+        # A per-call nonce prevents a cached upstream failure for a fixed
+        # (prompt, seed) URL from making an image permanently unrecoverable.
+        seed = scene_id * 10 + attempt + random.randint(0, 1_000_000)
         if image_gen.generate(concept, out_path, aspect_ratio=aspect_ratio,
-                              seed=scene_id * 10 + attempt):
+                              seed=seed):
             return scene_id, True
         print(f"  [warn] Image {scene_id} failed (attempt {attempt}/{retries})")
 
@@ -69,7 +73,7 @@ def run(project: str, *, max_workers: int = 1, force: bool = False,
         tasks.append((img.id, img.concept, out_path))
 
     if not tasks:
-        print("  [img]️  No images required.")
+        print("  [img] No images required.")
         return []
 
     print(f"  [img]  Generating {len(tasks)} image(s) (max_workers={max_workers})...")
