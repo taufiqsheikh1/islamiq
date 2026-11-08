@@ -43,9 +43,9 @@ def synthesize_with_timestamps(text: str) -> dict | None:
             if r.status_code == 200:
                 return r.json()
             # Never print headers — they contain the API key.
-            print(f"  ⚠ ElevenLabs API {r.status_code} (attempt {attempt+1}): {r.text[:300]}")
+            print(f"  [warn] ElevenLabs API {r.status_code} (attempt {attempt+1}): {r.text[:300]}")
         except Exception as e:
-            print(f"  ⚠ Request error (attempt {attempt+1}): {type(e).__name__}")
+            print(f"  [warn] Request error (attempt {attempt+1}): {type(e).__name__}")
         if attempt < retries - 1:
             time.sleep(2 ** attempt)
 

@@ -136,7 +136,7 @@ def cmd_list(proj: Path) -> None:
                             subsequent_indent="    "))
         warns = _warn(p)
         for w in warns:
-            print(f"    ⚠ {w}")
+            print(f"    [warn] {w}")
         if warns:
             flagged.append((k, br["id"], warns))
     print("\n" + "=" * 96)
