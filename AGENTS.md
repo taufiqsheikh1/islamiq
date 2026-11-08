@@ -25,10 +25,11 @@ AI-directed video production pipeline for Bengali Islamic educational content (Q
 5. **Compile and review loop**:
    - `python -m core.tree_plan <name>`
    - `python -m core.review_plan <name>` (load `video-review` first for validation rules)
-   - Fix issues in design.yaml. Recompile. Re-review. Repeat until clean.
+   - If an item in a `dynamic` overlay starts late or stays silent, run `python -m core.fix_overlay_ranges <name> --dry-run`, inspect the proposed range changes, then run without `--dry-run`. It expands `sent` ranges only and never touches `verse_card`.
+   - Fix remaining issues in design.yaml. Recompile. Re-review. Repeat until clean.
 6. **Sync + preview placeholders**: `python -m core.plan_tools <name> sync && python run.py preview --project <name> --no-studio && python -m core.plan_tools <name> stage`
 7. **Generate real AI images — WITHOUT asking permission**: `python run.py images --project <name> --workers 1` then `python -m core.plan_tools <name> stage`.
-8. **Open Remotion Studio preview in an external terminal** — run `scripts/launch_studio.ps1` (spawns `npx remotion studio src/Root.tsx --props=public/props.json` in `render-engine/`). Do NOT tell the user to run it themselves.
+8. **Open Remotion Studio preview in an external terminal** — run `scripts/launch_studio.ps1` (optionally `-Port 3001` for a clean browser origin if a stale zoom/preview size persists). It spawns `npx remotion studio src/Root.tsx --props=public/props.json` in `render-engine/`. Do NOT tell the user to run it themselves.
 9. **STOP.** User reviews the timeline in Remotion Studio, approves, then tells you → **Step 3**.
 
 ### Step 3 — Render (user says render; execute the Render SOP below)
@@ -72,14 +73,26 @@ islamiq/
 | `core/review_plan.py` | Viewer timeline analysis, layout/duration warnings |
 | `core/plan_tools.py` | Sync timings, stage assets, validate plans |
 | `core/audio_fix.py` | Surgical audio sentence replacement (find + fix + fix-bulk) |
-| `core/image_gen.py` | Pollinations.AI image generation |
+| `core/fix_overlay_ranges.py` | Expand-only auto-fix for `dynamic` overlay `sent` ranges (`--dry-run`) |
+| `core/image_gen.py` | AI image generation — `huggingface` (FLUX.1-schnell, Apache-2.0), `pollinations` (Sana), `nano_banana` (Gemini 2.5 Flash Image), `placeholder` |
 | `pipeline/preview.py` | Placeholder images + Remotion Studio prep |
 | `run.py tts` | Generate audio + SRT from script.txt |
-| `run.py images` | Generate real AI images |
+| `run.py images` | Generate real AI images with the provider in `config.json` |
 | `run.py render` | Render final video via Remotion (auto-stitches brand intro/outro) |
 | `scripts/launch_audiofixer.ps1` | Open the Audio Fixer GUI in an external terminal |
-| `scripts/launch_studio.ps1` | Open Remotion Studio preview in an external terminal |
+| `scripts/launch_studio.ps1` | Open Remotion Studio preview (optional `-Port`) |
 | `scripts/launch_render.ps1` | Render SOP: clean temp dirs + launch render in an external terminal |
+
+## Image providers & licensing
+
+`config.json → image_gen.provider` selects the backend:
+
+- `huggingface` — `black-forest-labs/FLUX.1-schnell` (Apache-2.0, commercial-safe). Never switch to `FLUX.1-dev` (non-commercial) without a Black Forest Labs license.
+- `pollinations` — `sana` (Apache-2.0 since 2026-07-31). The free anonymous endpoint has ambiguous commercial terms; use a paid API key for monetized work.
+- `nano_banana` — Gemini 2.5 Flash Image (Google won't claim ownership; outputs carry SynthID; paid tier avoids training on your data).
+- `placeholder` — debug only.
+
+Full details, license dates, and source links: [`docs/image-providers.md`](./docs/image-providers.md). Not legal advice.
 
 ## Stable audio subsystem (do not redesign)
 

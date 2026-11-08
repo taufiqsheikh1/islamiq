@@ -54,6 +54,10 @@ overlays:
 - **Animation**: The render engine fades text in over 15 frames starting at `delay_frames`. For custom animations, use CSS `transition` and `animation` properties — they work natively.
 - **Stagger**: Set `delay_frames` per item to match when the speaker addresses each point. Check `sentence_map.json` for word-level timing.
 
+### Sentence range correctness
+
+Every text item in a `dynamic` overlay must fall inside that overlay's `sent: [a, b]` range. The compiler derives word-level `item_timing` from the range; if an item's true sentence is outside it, the item starts late or stays silent. Run `python -m core.fix_overlay_ranges <project> --dry-run` to detect and expand bad ranges. The tool is expand-only and never touches `verse_card`.
+
 ### Common CSS Compositional Approaches
 
 These are compositional ideas to start from. Invent new ones per script — never repeat the same composition across overlays.

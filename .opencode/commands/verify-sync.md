@@ -14,3 +14,5 @@ Focus specifically on the SPEECH-SYNC ANALYSIS section. Report:
 4. Images that persist >30s with no overlay activity
 
 For each issue, suggest the exact design.yaml fix.
+
+If the root cause is a `dynamic` overlay whose `sent` range excludes a text item, run `/fix-ranges $ARGUMENTS` (dry-run first), then recompile and re-review.

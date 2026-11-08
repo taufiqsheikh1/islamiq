@@ -9,6 +9,12 @@ python gui/server.py            # opens http://localhost:8765 in the browser
 python gui/server.py --no-browser   # server only
 ```
 
+Or launch it in an external terminal (same as the pipeline does):
+
+```powershell
+powershell -File scripts/launch_audiofixer.ps1
+```
+
 Then open `http://localhost:8765`. The root path redirects to `/tools/audio-fixer/`.
 
 Requirements: Python 3.11+, `ffmpeg` on PATH, a configured ElevenLabs API key (for regeneration).

@@ -22,18 +22,26 @@ The AI director (embedded in `AGENTS.md`) plans every video. See [`AGENTS.md`](.
 python run.py tts --project <name>
 
 # Plan the video (AI does this in Plan mode → Build mode)
-# Creates projects/<name>/design_tree.md → production_plan.json
+# OpenCode writes projects/<name>/design.yaml → production_plan.json
 
-# Preview with placeholders
+# Compile + review (repeat until clean)
+python -m core.tree_plan <name>
+python -m core.review_plan <name>
+
+# If dynamic-overlay item timing is off, expand sentence ranges (dry-run first)
+python -m core.fix_overlay_ranges <name> --dry-run
+python -m core.fix_overlay_ranges <name>
+
+# Preview with placeholders, then open Remotion Studio
 python run.py preview --project <name>
-# Then: cd render-engine && npx remotion studio src/Root.tsx --props=public/props.json
+powershell -File scripts/launch_studio.ps1
 
 # Generate real images
 python run.py images --project <name> --workers 1
 
-# Stage + render
+# Stage + render (Render SOP: use the launcher, not inline render)
 python -m core.plan_tools <name> stage
-python run.py render --project <name>
+powershell -File scripts/launch_render.ps1 -Project <name>
 ```
 
 ### GUI — Audio Fixer
@@ -41,7 +49,7 @@ python run.py render --project <name>
 A browser-based tool for surgically correcting TTS audio. Double-click a sentence to mark it for regeneration, edit script text inline, then Generate to run ElevenLabs on just the selected chunks.
 
 ```
-start.bat              # Double-click to launch
+powershell -File scripts/launch_audiofixer.ps1
 http://localhost:8765   # Opens in browser
 ```
 
@@ -51,12 +59,22 @@ See [`gui/README.md`](./gui/README.md) for full documentation.
 
 | Tool | Purpose |
 |------|---------|
-| `gui/server.py` | Browser GUI for audio fixing (launched via `start.bat`) |
+| `gui/server.py` | Browser GUI for audio fixing (launched via `scripts/launch_audiofixer.ps1`) |
 | `core/sentence_map.py` | SRT → sentence-level timestamps |
-| `core/tree_plan.py` | Compiles design_tree.md → production_plan.json |
+| `core/tree_plan.py` | Compiles design.yaml → production_plan.json |
 | `core/plan_tools.py` | Sync timings, stage assets, validate plans |
 | `core/review_plan.py` | Viewer timeline analysis, layout/duration warnings |
-| `core/image_gen.py` | Pollinations.AI image generation |
+| `core/fix_overlay_ranges.py` | Expand-only fix for `dynamic` overlay `sent` ranges (`--dry-run`) |
+| `core/audio_fix.py` | Surgical audio sentence replacement |
+| `core/image_gen.py` | AI image generation (HuggingFace FLUX.1-schnell, Pollinations Sana, Gemini nano banana) |
+| `pipeline/preview.py` | Placeholder images + Remotion Studio prep |
+| `scripts/launch_audiofixer.ps1` | Open the Audio Fixer GUI in an external terminal |
+| `scripts/launch_studio.ps1` | Open Remotion Studio preview (optional `-Port`) |
+| `scripts/launch_render.ps1` | Render SOP: clean temp dirs + launch render |
+
+### Image providers
+
+`config.json → image_gen.provider` selects `huggingface` (FLUX.1-schnell, Apache-2.0), `pollinations` (Sana), or `nano_banana` (Gemini). See [`docs/image-providers.md`](./docs/image-providers.md) for licenses, commercial-use notes, and how to switch.
 
 ### Brand (intro/outro)
 
@@ -76,7 +94,7 @@ projects/<name>/
 ├── audio.mp3               # TTS generated
 ├── script.srt              # Word timestamps
 ├── sentence_map.json       # Sentence timestamps
-├── design_tree.md          # Living design document (iterated recursively)
+├── design.yaml             # Living design document (iterated recursively)
 ├── production_plan.json    # Compiled Remotion blueprint
 ├── assets/                 # AI-generated images
 └── output.mp4              # Final render (includes brand if present)

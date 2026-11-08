@@ -55,6 +55,22 @@ description: Validation rules for reviewing video plans — visual rhythm, sync 
 - Text appears seconds after speaker says it → text doesn't overlap enough with sentence words
 - Build-up items appear before speaker starts the sequence → sentence range needs adjustment
 
+### Fixing dynamic range / sync errors
+
+If an item in a `dynamic` overlay starts late, stays silent, or the compiler cannot match it to a sentence inside the overlay's range, the `sent` range is too narrow. Run:
+
+```
+python -m core.fix_overlay_ranges <project> --dry-run
+```
+
+It finds each text item's best-matching sentence and **expands** the overlay's `sent` range to include it. It never narrows ranges and never touches `verse_card`. Inspect the proposed changes and coverage notes (`OVERLAP`, `GAP`, `LEADING/TRAILING UNCOVERED`), then apply:
+
+```
+python -m core.fix_overlay_ranges <project>
+python -m core.tree_plan <project>
+python -m core.review_plan <project>
+```
+
 ---
 
 ## Image Prompt Integrity Rules
@@ -87,5 +103,6 @@ description: Validation rules for reviewing video plans — visual rhythm, sync 
 | Writing Arabic from memory | Use `webfetch` for alquran.cloud API |
 | Using spelled-out Bengali number words | Use numerals: ১, ২, ৩ |
 | Not specifying font-family in CSS | Always include font-family in per-text CSS |
- | Guessing colors instead of using design standard | Reference brand/design_standard.yaml hex values |
+| Guessing colors instead of using design standard | Reference brand/design_standard.yaml hex values |
 | Prompt contains humans, body parts, or visible text | Rewrite to environmental/abstract/landscape — no silhouette, figure, person, hand, face, crowd, sajdah, calligraphy, or Arabic script in the scene |
+| Dynamic item starts late or stays silent | Run `python -m core.fix_overlay_ranges <project>` to expand the overlay's `sent` range, then recompile and re-review |

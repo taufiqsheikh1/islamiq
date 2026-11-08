@@ -12,4 +12,4 @@ Analyze the output. Report in this order:
 3. Stagger overflow/underrun issues
 4. Spelled-out Bengali numbers that should be numerals
 
-If issues found, suggest specific fixes to design.yaml.
+If issues found, suggest specific fixes to design.yaml. For dynamic-overlay range/sync problems, point to `/fix-ranges $ARGUMENTS`.

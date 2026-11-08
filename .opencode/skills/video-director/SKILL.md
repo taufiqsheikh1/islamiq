@@ -82,6 +82,7 @@ Pick one **leaf image node** (deepest unexpanded node in the tree). Work on it c
 - Check transitions between nodes, overall emotional arc, visual variety.
 - **Load `video-review` skill** for validation rules.
 - Run `python -m core.review_plan <project>` and address every issue.
+- If a `dynamic` overlay's item timing starts late or stays silent, run `python -m core.fix_overlay_ranges <project> --dry-run`, inspect the proposed ranges, then apply and re-run review. It expands `sent` ranges only and never touches `verse_card`.
 
 ---
 
@@ -91,6 +92,7 @@ Pick one **leaf image node** (deepest unexpanded node in the tree). Work on it c
 |---|---|
 | `python -m core.tree_plan <project>` | Compile design.yaml → production_plan.json |
 | `python -m core.review_plan <project>` | Run automated review |
+| `python -m core.fix_overlay_ranges <project> [--dry-run]` | Expand-only fix for `dynamic` overlay `sent` ranges |
 | `python -m core.plan_tools <project> sync` | Sync overlay timings |
 | `python run.py preview --project <project> --no-studio` | Generate placeholders + prepare preview |
 | `python -m core.plan_tools <project> stage` | Copy to render-engine/public/ (auto-cleans stale images) |

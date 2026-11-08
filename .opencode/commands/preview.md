@@ -21,7 +21,8 @@ Then stage:
 python -m core.plan_tools $ARGUMENTS stage
 ```
 
-Report readiness. Remind user: to view, run:
+Report readiness. Open Remotion Studio in an external terminal — never launch it inline:
 ```
-cd render-engine && npx remotion studio src/Root.tsx --props=public/props.json
+powershell -File scripts/launch_studio.ps1
 ```
+Use `-Port 3001` if a stale zoom/preview size persists (Remotion stores it per browser origin).
